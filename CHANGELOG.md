@@ -3,7 +3,64 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
-## Unreleased
+## 2.1.1-dialect-dev.7 - 2026-11-23
+
+Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
+done since v2.1.1. It is a pre-release: the Windows installer and the macOS build are less tested than the Linux one.
+
+### Added
+
+- **pywr-next (pywr 2.x) support.** The editor now has two dialects, `v1` and `next`, and detects the format of a
+model when it is opened (a model with a `network` is pywr-next). The pywr v1 code path is unchanged. "New model"
+asks which format to create
+- pywr-next models open on the schematic. Nodes, parameters, tables, time series, metric sets and outputs are edited
+in forms generated from the bundled pywr-next JSON Schema (2.0.0rc1), so the forms follow the schema. Unknown values
+can be edited as JSON. The metric widget, the node library (grouped, with new shapes for Delay, WaterTreatmentWorks,
+Turbine, Abstraction and PiecewiseStorage), local parameters and the search and rename of references work for both
+dialects
+- Time domain and scenarios dialogs for pywr-next models, with their own ribbon panel
+- A Python code editor for Python parameters with syntax checks and a dry run in a separate process. The code is kept
+in a `<model>_parameters.py` file next to the model
+- "Add to metric set..." on nodes and parameters, from the schematic and the components tree
+- pywr-next models can be run from the toolbar (run, step, run to a date, stop). The editor starts the pywr-next
+runner service, which stops when the editor closes. The results are opened in the existing results viewer
+- File -> "Convert to pywr-next" converts a pywr v1 model with pywr-next's own converter. A dialog lists what could
+not be converted. Shapes, the map, GIS layers and node appearance carry over
+- The editor installs pywr-next in its own managed environment (using uv) after a consent prompt that shows where it
+will be installed. uv is bundled with the editor builds. pywr v1 and pywr-next can be installed side by side
+- Models with several networks open read-only, one network at a time
+- Connections are checked in both dialects. The schematic only offers valid targets (no connection out of an Output,
+into an Input or Catchment, to itself, or duplicated), explains why a node cannot be connected, and the validation
+dialog reports invalid edges and nodes that are on no route
+- The forms of both dialects check the values against the schemas. A value the schema rejects blocks Save with a
+message in words; a reference to a missing component or file is a warning
+- Nodes with no schematic position are placed at their geographic position, and auto layout keeps unconnected nodes
+near the cluster
+- The Linux and macOS (Apple silicon) builds, and a CI release workflow that builds the Windows installer, a Windows zip,
+a Linux archive and a macOS disk image
+
+### Changed
+
+- The editor data in the model file is moved to the sidecar. If the sidecar cannot be written (read-only folder), the
+model is still saved, with the data inline, and a warning is shown. The newer inline data wins over an older sidecar
+- The editor reloads a model changed outside the editor by comparing the file with itself, so models that the editor
+normalises on load are no longer reloaded in a loop
+- The Windows installer installs the whole PyInstaller folder instead of a hand-maintained list of files
+- Node colour, size and style of pywr-next nodes are stored in `editor:*` tags in `meta.tags`, and the positions in
+`meta.position`
+
+### Fixed
+
+- Deleting a recorder from the components tree deleted a parameter with the same name
+- Connections with different slots between the same two nodes are kept when a node is deleted or a connection is
+disconnected and the action is undone
+- The editor no longer aborts with "QThread: Destroyed while thread is still running" when a run ends or when the
+window is closed during a run
+- Malformed GeoJSON and shapefile layers, very large GIS files and duplicated GIS layer IDs no longer break the map
+- Run-to dates, the end date with a time of day and time zones of the runner service are handled correctly
+- A scenario of size 1 can be saved
+
+## Also in 2.1.1-dialect-dev.7: changes since v2.1.1 before the pywr-next work
 
 ### Added
 

@@ -654,6 +654,17 @@ the decisions or facts that are not obvious from the diff.
   fix) and `test_no_block_is_written_without_data_or_sidecar`. Comments on #71-#80 and the push
   of 770ea09 were done at the user's request on 2026-11-18; this commit is not pushed yet.
 
+- (this commit) Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
+  dialects, pywr-next features, dev-build note), new `screenshots/main_window.png`, and CHANGELOG.md with a
+  `2.1.1-dialect-dev.7 - 2026-11-23` section that covers the pywr-next work; the old "Unreleased" section is kept
+  under it as "Also in 2.1.1-dialect-dev.7" (geographic view, sidecar etc.). Decisions: (1) tag name continues the
+  `2.1.1-dialect-dev.N` series, version in pyproject.toml NOT bumped; (2) the tag is created locally on this commit
+  and not pushed (a push starts the release workflow, outward-facing: the user decides); (3) the screenshot shows
+  a small example model built for it (not the user's Thames model, not committed), rendered offscreen with
+  `QT_QPA_FONTDIR=C:/Windows/Fonts` (without it Qt on Windows draws boxes for text); pywr-next positions are
+  `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
+  test_next_runner.py were the user's and are NOT in this commit or the tag.
+
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
