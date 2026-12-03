@@ -1,12 +1,12 @@
 from typing import TYPE_CHECKING
 
-from PySide6.QtGui import QUndoCommand
+from pywr_editor.model.undo import ModelUndoCommand, tracked
 
 if TYPE_CHECKING:
     from pywr_editor.schematic import Schematic
 
 
-class LayoutNodesCommand(QUndoCommand):
+class LayoutNodesCommand(ModelUndoCommand):
     """
     Undo command used to undo/redo the automatic layout of the nodes, which changes
     the schematic position of many nodes at once.
@@ -45,20 +45,25 @@ class LayoutNodesCommand(QUndoCommand):
         :param positions: The positions by node name.
         :return: None
         """
-        for name, position in positions.items():
-            if self.geographic:
-                self.model_config.nodes.set_geographic_position(
-                    node_name=name, position=position
-                )
-            else:
-                self.model_config.nodes.set_position(node_name=name, position=position)
-        self.model_config.has_changed()
+        # one change for all the nodes
+        with self.model_config.batch():
+            for name, position in positions.items():
+                if self.geographic:
+                    self.model_config.nodes.set_geographic_position(
+                        node_name=name, position=position
+                    )
+                else:
+                    self.model_config.nodes.set_position(
+                        node_name=name, position=position
+                    )
         self.schematic.reload()
 
+    @tracked
     def redo(self) -> None:
         self.apply(self.new_positions)
         if not self.geographic:
             self.schematic.fit_view()
 
+    @tracked
     def undo(self) -> None:
         self.apply(self.prev_positions)

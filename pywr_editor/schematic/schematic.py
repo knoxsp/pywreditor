@@ -41,6 +41,7 @@ from pywr_editor.model import (
     TextShape,
 )
 from pywr_editor.model.constants import UNCHANGED
+from pywr_editor.model.undo import untracked
 from pywr_editor.node_shapes import get_node_icon_classes
 from pywr_editor.schematic import (
     AbstractSchematicItem,
@@ -422,10 +423,12 @@ class Schematic(QGraphicsView):
 
             # position is not available: place the node in the centre
             if node_config.position is None:
-                node_props = self.model_config.nodes.set_position(
-                    node_index=node_index,
-                    position=[self.schematic_width / 2, self.schematic_height / 2],
-                )
+                # not an edit of the user
+                with untracked():
+                    node_props = self.model_config.nodes.set_position(
+                        node_index=node_index,
+                        position=[self.schematic_width / 2, self.schematic_height / 2],
+                    )
 
             # draw the node
             self.add_node(node_props=node_props)
@@ -1492,8 +1495,9 @@ class Schematic(QGraphicsView):
         :return: None
         """
         # whether a model has a basemap is saved with the model
-        self.model_config.writable_map_config["show_basemap"] = visible
-        self.model_config.has_changed()
+        with untracked():
+            self.model_config.writable_map_config["show_basemap"] = visible
+            self.model_config.has_changed()
         self.tile_layer.set_basemap_visible(visible)
 
     def set_grid_visible(self, visible: bool) -> None:
