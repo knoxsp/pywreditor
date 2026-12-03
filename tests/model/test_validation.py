@@ -309,6 +309,21 @@ class TestSplitNodes:
             "extra_slots is 2" in e and "extra_slots + 1 (3)" in e for e in errors
         )
 
+    def test_omitted_extra_slots_defaults_to_one(self, make_config):
+        # pywr uses extra_slots=1: two factors are valid, three are not
+        valid = {
+            "type": "MultiSplitLink",
+            "nsteps": 1,
+            "factors": [0.5, 0.5],
+            "slot_names": ["s0", "s1"],
+        }
+        errors = messages(validate_all(make_config(split_model(valid, 2))), "error")
+        assert not any("extra_slots" in e for e in errors)
+        invalid = {**valid, "factors": [0.2, 0.3, 0.5], "slot_names": ["a", "b", "c"]}
+        errors = messages(validate_all(make_config(split_model(invalid, 3))), "error")
+        found = [e for e in errors if "extra_slots is 1 (the default)" in e]
+        assert len(found) == 1 and "extra_slots + 1 (2)" in found[0]
+
     @pytest.mark.parametrize(
         "node",
         [

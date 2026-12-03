@@ -513,7 +513,8 @@ def validate_split_nodes(nodes: list, add) -> None:
                 ("nodes", i, "factors"),
             )
             continue
-        extra_slots = node.get("extra_slots")
+        # pywr uses 1 when extra_slots is omitted
+        extra_slots = node.get("extra_slots", 1)
         if (
             node_type == "multisplitlink"
             and isinstance(extra_slots, int)
@@ -523,7 +524,9 @@ def validate_split_nodes(nodes: list, add) -> None:
             add(
                 "error",
                 f'The MultiSplitLink "{name}" has {len(factors)} factors and '
-                f"extra_slots is {extra_slots}. The number of factors must be "
+                f"extra_slots is {extra_slots}"
+                f"{'' if 'extra_slots' in node else ' (the default)'}. The number of "
+                "factors must be "
                 f"extra_slots + 1 ({extra_slots + 1})",
                 ("nodes", i, "factors"),
             )
