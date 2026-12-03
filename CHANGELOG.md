@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- **Run errors link to the components they name.** The error dialog of a failed run has a button for each node, parameter, recorder or table named in the message, and guidance for frequent causes of pywr v1 errors.
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything

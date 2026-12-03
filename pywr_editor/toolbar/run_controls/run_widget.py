@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
+    QPushButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from pywr_editor.dialogs import InspectorDialog
 from pywr_editor.model import PywrProgress, PywrWorker
+from pywr_editor.model.error_links import error_hints, find_components
 from pywr_editor.style import Color, Theme, stylesheet_dict_to_str
 from pywr_editor.toolbar.small_button import ToolbarSmallButton
 from pywr_editor.utils import Logging
@@ -437,7 +439,14 @@ class RunWidget(QWidget):
         :return: None
         """
         self.reset_progress()
+        self.build_error_dialog(exception).exec()
 
+    def build_error_dialog(self, exception: str) -> QDialog:
+        """
+        Builds the dialog with the error of the run.
+        :param exception: The exception message.
+        :return: The dialog.
+        """
         # a resizable dialog is used instead of a QMessageBox, which cannot be resized
         dialog = QDialog(self.app)
         dialog.setWindowTitle("Model error")
@@ -464,8 +473,43 @@ class RunWidget(QWidget):
         layout = QVBoxLayout(dialog)
         layout.addWidget(label)
         layout.addWidget(trace, 1)
+
+        # guidance for the frequent causes, and the components the error names
+        hints = error_hints(exception, self.app.model_config.dialect.key)
+        if hints:
+            hint_label = QLabel("\n".join(hints))
+            hint_label.setWordWrap(True)
+            layout.addWidget(hint_label)
+        components = find_components(exception, self.model_components())
+        if components:
+            links = QHBoxLayout()
+            links.addWidget(QLabel("Go to:"))
+            for kind, name in components:
+                button = QPushButton(f"{name} ({kind})")
+                button.setToolTip(f"Show the {kind} {name} in the editor")
+                # noinspection PyUnresolvedReferences
+                button.clicked.connect(
+                    lambda _checked=False, k=kind, n=name: (
+                        dialog.accept(),
+                        self.app.show_component(k, n),
+                    )
+                )
+                links.addWidget(button)
+            links.addStretch(1)
+            layout.addLayout(links)
         layout.addWidget(buttons)
-        dialog.exec()
+        return dialog
+
+    def model_components(self) -> list[tuple[str, str]]:
+        """
+        Returns the (kind, name) pairs of the components of the model that can be
+        shown in the editor.
+        :return: The pairs.
+        """
+        from pywr_editor.dialogs.search.search_model import SearchModel
+
+        items = SearchModel(self.app.model_config).model_data
+        return [(item["type"], item["name"]) for item in items]
 
     @Slot()
     def run_to_date_reached(self) -> None:
