@@ -42,6 +42,7 @@ from pywr_editor.model.results import (
     default_ticked,
     envelope,
     list_runs,
+    rows_in_range,
     trace_statistics,
 )
 from pywr_editor.style import AppStylesheet
@@ -263,6 +264,18 @@ class ResultsDialog(QDialog):
         plot_top.addWidget(QLabel("Plot"))
         plot_top.addWidget(self.mode_combo)
         plot_top.addWidget(self.plot_message, 1)
+        save_image = QPushButton("Save image...")
+        save_image.setToolTip("Save the plot as an image")
+        # noinspection PyUnresolvedReferences
+        save_image.clicked.connect(self.on_save_image)
+        save_data = QPushButton("Save data...")
+        save_data.setToolTip(
+            "Save the ticked traces over the time range shown in the plot as a CSV file"
+        )
+        # noinspection PyUnresolvedReferences
+        save_data.clicked.connect(self.on_save_data)
+        plot_top.addWidget(save_image)
+        plot_top.addWidget(save_data)
         plot_page = QWidget()
         plot_layout = QVBoxLayout(plot_page)
         plot_layout.setContentsMargins(0, 0, 0, 0)
@@ -605,6 +618,65 @@ class ResultsDialog(QDialog):
             self.data_model.set_frame(self.frame[ticked])
         else:
             self.data_model.set_frame(self.frame)
+
+    def default_file_name(self, extension: str) -> str:
+        """The suggested file name to save the plot or its data: the run and kind."""
+        run = Path(self.run_combo.currentData() or "results").name
+        return str(self.output_dir / f"{run}.{extension}")
+
+    def plotted_data(self) -> pd.DataFrame:
+        """The ticked traces over the time range shown in the plot."""
+        ticked = [t.label for t in self.ticked_traces()]
+        if self.frame.empty or not ticked:
+            return pd.DataFrame()
+        if self.plot.getViewBox().autoRangeEnabled()[0]:
+            # the whole time range is shown. The view range is only updated when the
+            # plot is next drawn, so do not rely on it
+            return self.frame[ticked]
+        start, end = self.plot.viewRange()[0]
+        return rows_in_range(self.frame[ticked], start, end)
+
+    @Slot()
+    def on_save_image(self) -> None:
+        """Saves the plot, as it is shown, as an image."""
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save the plot",
+            self.default_file_name("png"),
+            "PNG image (*.png);;JPEG image (*.jpg *.jpeg);;Bitmap (*.bmp)",
+        )
+        if not path:
+            return
+        if not self.plot.grab().save(path):
+            QMessageBox.warning(
+                self, "Save the plot", f"The image could not be saved to\n{path}"
+            )
+
+    @Slot()
+    def on_save_data(self) -> None:
+        """Saves the values of the ticked traces, in the time range shown, as CSV."""
+        data = self.plotted_data()
+        if data.empty:
+            QMessageBox.information(
+                self,
+                "Save the data",
+                "There are no ticked traces to save. Tick one or more traces first.",
+            )
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save the plotted data",
+            self.default_file_name("csv"),
+            "CSV file (*.csv)",
+        )
+        if not path:
+            return
+        try:
+            data.to_csv(path, index_label="date")
+        except OSError as error:
+            QMessageBox.warning(
+                self, "Save the data", f"The data could not be saved:\n{error}"
+            )
 
     @staticmethod
     def _seconds(index: pd.Index) -> np.ndarray:
