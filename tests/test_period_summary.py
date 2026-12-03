@@ -155,3 +155,42 @@ class TestResultsDialogSummary:
         self.pick(dialog.period_combo, "year")
         dialog.update_selection()
         assert len(dialog.frame) == len(dialog.raw_frame.resample("YS").mean())
+
+    def test_the_statistic_can_be_chosen_without_a_run(self, qtbot, tmp_path):
+        dialog = ResultsDialog(output_dir=tmp_path)
+        qtbot.addWidget(dialog)
+        assert dialog.run is None
+        self.pick(dialog.period_combo, "year")
+        assert dialog.statistic_combo.isEnabled()
+        self.pick(dialog.period_combo, None)
+        assert not dialog.statistic_combo.isEnabled()
+
+    def test_a_single_period_is_drawn_with_markers(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        # the whole run is shorter than a year
+        assert dialog.raw_frame.index.year.nunique() == 1
+        assert all(line.opts["symbol"] is None for line in dialog.plot.listDataItems())
+        self.pick(dialog.period_combo, "year")
+        assert len(dialog.frame) == 1
+        lines = dialog.plot.listDataItems()
+        assert lines
+        assert all(line.opts["symbol"] == "o" for line in lines)
+        # the envelope median is marked too
+        dialog.mode_combo.setCurrentIndex(dialog.mode_combo.findData("envelope"))
+        medians = [i for i in dialog.plot.listDataItems() if i.opts["pen"].width() == 3]
+        assert medians
+        assert all(line.opts["symbol"] == "o" for line in medians)
+
+    def test_several_periods_need_no_marker(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        # replace the loaded series by four months of data
+        index = pd.date_range("2020-01-01", "2020-04-10")
+        dialog.raw_frame = pd.DataFrame(
+            {c: np.arange(len(index), dtype=float) for c in dialog.raw_frame.columns},
+            index=index,
+        )
+        self.pick(dialog.period_combo, "month")
+        assert len(dialog.frame) == 4
+        lines = dialog.plot.listDataItems()
+        assert lines
+        assert all(line.opts["symbol"] is None for line in lines)

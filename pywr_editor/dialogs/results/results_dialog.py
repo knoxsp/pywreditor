@@ -568,9 +568,10 @@ class ResultsDialog(QDialog):
         Applies the summary to the loaded series, without reading the files again.
         The ticked traces are kept.
         """
+        # the statistic only applies when a period is chosen, whether a run is loaded
+        self.statistic_combo.setEnabled(self.period_combo.currentData() is not None)
         if self.run is None:
             return
-        self.statistic_combo.setEnabled(self.period_combo.currentData() is not None)
         self.frame = self.summarised_frame()
         self.trace_model.set_traces(
             self.traces, self.frame_statistics(), set(self.trace_model.ticked)
@@ -683,6 +684,9 @@ class ResultsDialog(QDialog):
 
         mode = self.effective_mode()
         x = self._seconds(self.frame.index)
+        # a line needs two points: a single period (for example one year) is drawn
+        # as a marker, or nothing would be visible
+        symbol = {"symbol": "o", "symbolSize": 8} if len(x) == 1 else {}
         message = []
         if mode == "envelope":
             recorders = sorted({t.recorder for t in self.traces})
@@ -712,6 +716,9 @@ class ResultsDialog(QDialog):
                     env[50].to_numpy(),
                     pen=pg.mkPen(colour, width=3),
                     name=f"{name} (median, {len(columns)} traces)",
+                    symbolBrush=colour,
+                    symbolPen=colour,
+                    **symbol,
                 )
             message.append(
                 f"Envelope of {total} traces: median line, 25-75% and 5-95% bands."
@@ -742,6 +749,16 @@ class ResultsDialog(QDialog):
                 ),
                 name=(
                     trace.label if mode == "individual" and len(ticked) <= 20 else None
+                ),
+                **(
+                    {
+                        **symbol,
+                        "symbolBrush": pg.intColor(
+                            i, hues=max(min(len(ticked), 20), 3)
+                        ),
+                    }
+                    if symbol
+                    else {}
                 ),
             )
         if len(ticked) > 20:

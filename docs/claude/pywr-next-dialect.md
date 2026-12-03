@@ -676,6 +676,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   resolution never rereads a file; the "Summarise" row sits above the tabs and applies to the plot, the time series
   table and the min/mean/max of the trace table. The ticks are kept when the summary changes. Calendar years only, no
   water-year or custom periods. Tests in `tests/test_period_summary.py` (compared with a pandas `groupby` reference).
+  Review follow-up: the statistic selector is enabled or disabled with the period choice also when no run is loaded; a result with a single period (one row) is drawn with markers, including the envelope median, because a line of one point is invisible; tests added in tests/test_period_summary.py.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
