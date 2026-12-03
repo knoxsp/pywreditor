@@ -143,13 +143,13 @@ class TestOpenNodeResults:
         assert dialog.selected_recorders() == ["flow", "deficit/total (ml)"]
         dialog.close()
 
-    def test_a_result_saved_with_the_node_name_is_selected(self, window, tmp_path):
-        # pywr-next saves the results of a node with the name of the node
+    def test_a_v1_recorder_named_like_the_node_is_not_selected(self, window, tmp_path):
+        # in a pywr v1 model the name of a recorder does not say what it records
         model = make_model()
-        model.recorders["flow"].name = "o"
+        model.recorders["flow"].name = "i"
         add_run(tmp_path, model)
-        dialog = window.open_node_results("o")
-        assert "o" in dialog.selected_recorders()
+        dialog = window.open_node_results("i")
+        assert dialog.selected_recorders() == []
         dialog.close()
 
     def test_a_node_without_results_selects_nothing(self, window, tmp_path):
@@ -191,3 +191,63 @@ def test_the_tree_menu_is_the_node_menu(window):
 
     assert isinstance(window.schematic.node_items["o"], SchematicNode)
     assert isinstance(window, QWidget)
+
+
+class TestResultsOfNode:
+    saved = ["o", "o (Inflow)", "o (Outflow)", "other", "o2 (Inflow)", "x (o)"]
+
+    def test_next_uses_the_node_name_with_or_without_the_attribute(self):
+        from pywr_editor.model.results import results_of_node
+
+        assert results_of_node("next", {}, "o", self.saved) == [
+            "o",
+            "o (Inflow)",
+            "o (Outflow)",
+        ]
+
+    def test_next_does_not_match_another_node(self):
+        from pywr_editor.model.results import results_of_node
+
+        assert results_of_node("next", {}, "o2", self.saved) == ["o2 (Inflow)"]
+        assert results_of_node("next", {}, "z", self.saved) == []
+
+    def test_v1_uses_the_recorders_of_the_node_that_were_saved(self):
+        from pywr_editor.model.results import results_of_node
+
+        model = {"recorders": {"flow": {"type": "numpyarraynode", "node": "o"}}}
+        assert results_of_node("v1", model, "o", ["flow", "o"]) == ["flow"]
+        assert results_of_node("v1", model, "o", ["o"]) == []
+
+    def test_a_next_run_with_several_attributes_selects_all_of_them(
+        self, qtbot, tmp_path
+    ):
+        from pywr_editor.dialects.next import results
+        from pywr_editor.dialogs import ResultsDialog
+
+        run_dir = tmp_path / "20240101_000000"
+        run_dir.mkdir()
+        wide = (
+            "node,in,in,out\n"
+            "attribute,Outflow,Inflow,Inflow\n"
+            "simulation_id,0,0,0\n"
+            "label,a,a,a\n"
+            "2020-01-01T00:00:00,1,2,3\n"
+            "2020-01-02T00:00:00,1,2,3\n"
+        )
+        (run_dir / results.WIDE_FILE).write_text(wide)
+        model = {
+            "metadata": {"title": "t"},
+            "time": {"start": "2020-01-01", "end": "2020-01-02"},
+            "network": {"nodes": [], "edges": []},
+        }
+        assert results.convert_run(run_dir, model, completed=True)
+        dialog = ResultsDialog(output_dir=tmp_path)
+        qtbot.addWidget(dialog)
+        names = dialog.run.recorder_names
+        assert "in (Outflow)" in names and "in (Inflow)" in names and "out" in names
+        from pywr_editor.model.results import results_of_node
+
+        selected = results_of_node("next", model, "in", names)
+        assert sorted(selected) == ["in (Inflow)", "in (Outflow)"]
+        assert dialog.show_recorders(selected) == 2
+        assert sorted(dialog.selected_recorders()) == ["in (Inflow)", "in (Outflow)"]

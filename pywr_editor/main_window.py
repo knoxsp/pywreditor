@@ -1296,16 +1296,25 @@ class MainWindow(QMainWindow):
 
     def open_node_results(self, node_name: str) -> ResultsDialog:
         """
-        Opens the results of the latest run with the recorders of a node selected:
-        those that name the node (pywr v1) and the results saved with the node name
-        (pywr-next).
+        Opens the results of the latest run with the results of a node selected: the
+        recorders that record the node (pywr v1), or the results saved with the node
+        name, also followed by the attribute (pywr-next).
         :param node_name: The node name.
         :return: The dialog.
         """
-        from pywr_editor.model.results import recorders_of_node
+        from pywr_editor.model.results import results_of_node
 
-        names = [node_name, *recorders_of_node(self.model_config.json, node_name)]
-        return self.open_results_dialog(select_recorders=names)
+        dialog = self.open_results_dialog()
+        if dialog.run is not None:
+            dialog.show_recorders(
+                results_of_node(
+                    self.model_config.dialect.key,
+                    self.model_config.json,
+                    node_name,
+                    dialog.run.recorder_names,
+                )
+            )
+        return dialog
 
     @Slot()
     def open_python_paths_dialog(self) -> None:

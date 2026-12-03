@@ -688,6 +688,7 @@ the attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in
   selection. Decision: the issue's criterion "unavailable while editing is locked" was dropped:
   opening results changes nothing in the model, and a run in progress does not touch the saved
   runs. `open_results_dialog` now returns the dialog. Tests: `tests/test_node_results.py` (17).
+  Review follow-up: Copilot noted that (1) a pywr v1 recorder named like the node was selected although it may record another node, so the name match is now only for pywr-next, and (2) a pywr-next node with several attributes is saved as `node (attribute)`, which the bare name did not select. `results_of_node(dialect, model, node, saved_names)` in `model/results.py` now resolves the names against the loaded run (`open_node_results` opens the dialog, then calls `show_recorders`). Tests added, with a converted run that has several attributes.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

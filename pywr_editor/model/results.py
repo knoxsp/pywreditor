@@ -198,6 +198,31 @@ NODE_REFERENCE_KEYS = ("node", "nodes", "storage_node", "storage_nodes")
 """ The keys in which a recorder names the nodes it records """
 
 
+def results_of_node(
+    dialect: str, model: dict, node_name: str, saved_names: list[str]
+) -> list[str]:
+    """
+    Lists the saved results that are for a node.
+    :param dialect: The dialect key of the model: "v1" or "next".
+    :param model: The model dictionary.
+    :param node_name: The node name.
+    :param saved_names: The names of the results of the run.
+    :return: For a pywr v1 model, the recorders that record the node (a recorder that
+    only has the name of the node may record something else). For a pywr-next model,
+    the results saved with the node name, or with "node (attribute)" when the node
+    has several attributes.
+    """
+    if dialect == "next":
+        prefix = f"{node_name} ("
+        return [
+            name
+            for name in saved_names
+            if name == node_name or (name.startswith(prefix) and name.endswith(")"))
+        ]
+    saved = set(saved_names)
+    return [name for name in recorders_of_node(model, node_name) if name in saved]
+
+
 def recorders_of_node(model: dict, node_name: str) -> list[str]:
     """
     Lists the recorders of a pywr v1 model that record a node: the recorders that
