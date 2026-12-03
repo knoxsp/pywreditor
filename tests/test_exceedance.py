@@ -110,3 +110,17 @@ class TestResultsDialogExceedance:
         assert not dialog.mode_combo.isEnabled()
         dialog.kind_combo.setCurrentIndex(0)
         assert dialog.mode_combo.isEnabled()
+
+    def test_the_range_of_one_plot_does_not_hide_the_other(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        dialog.show()
+        # a zoomed time series has no auto range
+        dialog.plot.setXRange(1.5e9, 1.6e9, padding=0)
+        assert dialog.plot.getViewBox().autoRangeEnabled()[0] is False
+        dialog.kind_combo.setCurrentIndex(1)
+        assert dialog.plot.getViewBox().autoRangeEnabled()[0] is not False
+        # a zoomed exceedance curve has none either
+        dialog.plot.setXRange(10, 20, padding=0)
+        assert dialog.plot.getViewBox().autoRangeEnabled()[0] is False
+        dialog.kind_combo.setCurrentIndex(0)
+        assert dialog.plot.getViewBox().autoRangeEnabled()[0] is not False

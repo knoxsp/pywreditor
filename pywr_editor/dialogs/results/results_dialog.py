@@ -554,6 +554,9 @@ class ResultsDialog(QDialog):
         self.plot.setLabel(
             "bottom", "Exceedance probability (%)" if exceedance else None
         )
+        # panning or zooming switches the auto range off, and the range of one kind of
+        # plot (seconds, or percentages) hides the lines of the other
+        self.plot.enableAutoRange()
         # the envelope and the default ticks are for time series
         self.mode_combo.setEnabled(not exceedance)
         self.update_plot()

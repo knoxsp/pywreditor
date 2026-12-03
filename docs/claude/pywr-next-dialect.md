@@ -674,6 +674,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   The results dialog has a "Time series / Exceedance curve" combo; the exceedance view swaps the `DateAxisItem` for a
   plain axis labelled "Exceedance probability (%)" (`PlotItem.setAxisItems`), plots one line per ticked trace
   and disables the envelope/individual-traces combo (it only applies to time series). Tests in `tests/test_exceedance.py`.
+  Review follow-up: switching between the time series and the exceedance curve re-enables auto-range, so a zoom made on one kind of plot (dates, or percentages) no longer hides the lines of the other; test added in tests/test_exceedance.py.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
