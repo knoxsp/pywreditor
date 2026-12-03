@@ -194,6 +194,40 @@ class Trace:
         return self.recorder, self.combination
 
 
+NODE_REFERENCE_KEYS = ("node", "nodes", "storage_node", "storage_nodes")
+""" The keys in which a recorder names the nodes it records """
+
+
+def recorders_of_node(model: dict, node_name: str) -> list[str]:
+    """
+    Lists the recorders of a pywr v1 model that record a node: the recorders that
+    name the node in a key such as "node" or "nodes", also in a recorder defined
+    inside another recorder.
+    :param model: The model dictionary.
+    :param node_name: The node name.
+    :return: The recorder names, in the order of the model.
+    """
+    recorders = model.get("recorders")
+    if not isinstance(recorders, dict):
+        return []
+
+    def refers(config) -> bool:
+        if isinstance(config, dict):
+            for key, value in config.items():
+                if key in NODE_REFERENCE_KEYS:
+                    if value == node_name or (
+                        isinstance(value, list) and node_name in value
+                    ):
+                        return True
+                if refers(value):
+                    return True
+        elif isinstance(config, list):
+            return any(refers(item) for item in config)
+        return False
+
+    return [name for name, config in recorders.items() if refers(config)]
+
+
 @dataclass
 class ResultsRun:
     """The saved results of a run."""

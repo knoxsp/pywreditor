@@ -643,7 +643,7 @@ the decisions or facts that are not obvious from the diff.
   `editor_config`. The next successful save writes a new sidecar and drops the inline block.
   Inline data WITHOUT the marker (older editors) is unchanged: the sidecar still wins. Tests:
   `TestInlineDataNewerThanSidecar` in `tests/model/test_sidecar.py`.
-- (this commit) #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
+- bb4e8f8 #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
   sidecar write fails, `write_sidecar` cannot remove the old sidecar, and `inline_editor_data`
   returned the model without a block, so the old sidecar brought the removed data back on load.
   Decision: `inline_editor_data(model, data, sidecar_exists)` writes a block with only the
@@ -654,7 +654,7 @@ the decisions or facts that are not obvious from the diff.
   fix) and `test_no_block_is_written_without_data_or_sidecar`. Comments on #71-#80 and the push
   of 770ea09 were done at the user's request on 2026-11-18; this commit is not pushed yet.
 
-- (this commit) Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
+- 0b0a73d Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
   dialects, pywr-next features, dev-build note), new `screenshots/main_window.png`, and CHANGELOG.md with a
   `2.1.1-dialect-dev.7 - 2026-11-23` section that covers the pywr-next work; the old "Unreleased" section is kept
   under it as "Also in 2.1.1-dialect-dev.7" (geographic view, sidecar etc.). Decisions: (1) tag name continues the
@@ -664,6 +664,30 @@ the decisions or facts that are not obvious from the diff.
   `QT_QPA_FONTDIR=C:/Windows/Fonts` (without it Qt on Windows draws boxes for text); pywr-next positions are
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
+
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
+own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push
+(GraphQL `requestReviewsByLogin` with `botLogins: ["copilot-pull-request-reviewer[bot]"]`; the REST
+`requested_reviewers` call returns success but adds nobody). Every branch adds an entry here, so
+these entries conflict at "Next entries" when more than one PR is merged: keep all entries.
+Order: easy first (#151 PR #164, #157 PR #165, #136, #129, #132, #161), then medium. Decided by the
+user 2026-12-03: do not wait for review before opening the PRs. The user's global rule overrides
+the attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in PR bodies either.
+
+- (this commit) #136 open the results of a node from the schematic and the tree. The tree builds
+  its node menu with `SchematicNode.create_context_menu`, so `add_results_action` covers both.
+  `MainWindow.open_node_results(name)` opens the latest run with the recorders selected:
+  `model.results.recorders_of_node(model, name)` (pywr v1 recorders that name the node in `node`,
+  `nodes`, `storage_node` or `storage_nodes`, also nested in another recorder; the same keys that
+  a node rename rewrites) plus a result saved under the node name (pywr-next saves one row for
+  each node, named after it). `ResultsDialog(select_recorders=...)` / `show_recorders()` clears
+  the filter, selects the names that exist and says so in the run line when none exist. The
+  action reads "Open results (no results saved)" and is disabled, with a tooltip, when the output
+  folder has no run (`MainWindow.has_saved_results()`); it is not offered for a multi-node
+  selection. Decision: the issue's criterion "unavailable while editing is locked" was dropped:
+  opening results changes nothing in the model, and a run in progress does not touch the saved
+  runs. `open_results_dialog` now returns the dialog. Tests: `tests/test_node_results.py` (17).
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

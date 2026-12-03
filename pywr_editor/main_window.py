@@ -1253,11 +1253,16 @@ class MainWindow(QMainWindow):
         dialog.show()
 
     @Slot()
-    def open_results_dialog(self, run_dir: str | None = None) -> None:
+    def open_results_dialog(
+        self,
+        run_dir: str | None = None,
+        select_recorders: list[str] | None = None,
+    ) -> ResultsDialog:
         """
         Opens the dialog to view the saved results.
         :param run_dir: The run to show. Default to the most recent one.
-        :return: None
+        :param select_recorders: The recorders to select. Default to none.
+        :return: The dialog.
         """
         from pywr_editor.model.results import resolve_output_dir
 
@@ -1267,10 +1272,40 @@ class MainWindow(QMainWindow):
         dialog = ResultsDialog(
             output_dir=output_dir,
             select_run=run_dir if isinstance(run_dir, str) else None,
+            select_recorders=select_recorders,
             parent=self,
         )
         dialog.setWindowModality(Qt.WindowModality.NonModal)
         dialog.show()
+        return dialog
+
+    def has_saved_results(self) -> bool:
+        """
+        Checks whether a run of the model has saved results.
+        :return: True if there is at least one run in the output folder.
+        """
+        from pywr_editor.model.results import list_runs, resolve_output_dir
+
+        return bool(
+            list_runs(
+                resolve_output_dir(
+                    self.editor_settings.output_dir, self.model_config.json_file
+                )
+            )
+        )
+
+    def open_node_results(self, node_name: str) -> ResultsDialog:
+        """
+        Opens the results of the latest run with the recorders of a node selected:
+        those that name the node (pywr v1) and the results saved with the node name
+        (pywr-next).
+        :param node_name: The node name.
+        :return: The dialog.
+        """
+        from pywr_editor.model.results import recorders_of_node
+
+        names = [node_name, *recorders_of_node(self.model_config.json, node_name)]
+        return self.open_results_dialog(select_recorders=names)
 
     @Slot()
     def open_python_paths_dialog(self) -> None:

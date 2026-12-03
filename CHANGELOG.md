@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- "Open results" in the context menu of a node, on the schematic and in the components tree, opens the results
+viewer on the latest run with the results of that node selected: the recorders of a pywr v1 node and the results
+saved under the name of a pywr-next node. The action is disabled when the model has no saved results
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -175,6 +176,7 @@ class ResultsDialog(QDialog):
         self,
         output_dir: str | Path,
         select_run: str | Path | None = None,
+        select_recorders: Sequence[str] | None = None,
         parent: QWidget | None = None,
     ):
         """
@@ -182,6 +184,8 @@ class ResultsDialog(QDialog):
         a plot, a table of the time series and a table of the recorder values.
         :param output_dir: The folder containing the runs.
         :param select_run: The run to show. Default to the most recent one.
+        :param select_recorders: The recorders to select once the run is loaded.
+        Default to none.
         :param parent: The parent widget.
         """
         super().__init__(parent)
@@ -374,6 +378,8 @@ class ResultsDialog(QDialog):
         self.mode = "individual"
 
         self.load_runs(select_run)
+        if select_recorders:
+            self.show_recorders(select_recorders)
 
     # runs ----------------------------------------------------------------------
     def load_runs(self, select_run: str | Path | None = None) -> None:
@@ -393,6 +399,37 @@ class ResultsDialog(QDialog):
             self.on_run_changed()
         else:
             self.run_info.setText(f"No results found in {self.output_dir}")
+
+    def show_recorders(self, names: Sequence[str]) -> int:
+        """
+        Selects the recorders of the loaded run with the given names, clearing the
+        filter so that they are visible, and plots them.
+        :param names: The recorder names. Names that are not in the run are ignored.
+        :return: The number of recorders selected.
+        """
+        if self.run is None:
+            return 0
+        wanted = set(names)
+        self.filter.clear()
+        self.apply_recorder_filter()
+        self.recorder_list.clearSelection()
+        first = None
+        found = 0
+        for i in range(self.recorder_list.count()):
+            item = self.recorder_list.item(i)
+            if item.text() in wanted:
+                item.setSelected(True)
+                first = first or item
+                found += 1
+        if first is not None:
+            self.recorder_list.scrollToItem(first)
+        self.update_selection()
+        if not found:
+            self.run_info.setText(
+                f"{self.run_info.text()}. None of the saved results is for the "
+                "selected item"
+            )
+        return found
 
     @Slot()
     def on_run_changed(self) -> None:
