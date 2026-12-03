@@ -97,6 +97,7 @@ class MainWindow(QMainWindow):
         model_file: str | None = None,
         new_dialect: str = "v1",
         network: str | None = None,
+        template: dict | None = None,
     ):
         """
         Initialises the editor.
@@ -105,6 +106,8 @@ class MainWindow(QMainWindow):
         :param new_dialect: The dialect of a new empty model ("v1" or "next").
         :param network: The network of a pywr-next model with several networks to
         show (read-only). If None, the user is asked.
+        :param template: The dictionary a new model starts from, such as an example.
+        Ignore this to start an empty model.
         """
         super().__init__()
         self.logger = Logging().logger(self.__class__.__name__)
@@ -131,7 +134,7 @@ class MainWindow(QMainWindow):
         # load configurations
         self.model_file = model_file
         self.model_config = ModelConfig(
-            model_file, new_dialect=new_dialect, network=network
+            model_file, new_dialect=new_dialect, network=network, template=template
         )
         if (
             network is None
@@ -1596,9 +1599,9 @@ class MainWindow(QMainWindow):
         its format.
         :return: None
         """
-        dialect = ask_new_model_dialect()
-        if dialect is not None:
-            MainWindow(new_dialect=dialect)
+        choice = ask_new_model()
+        if choice is not None:
+            MainWindow(new_dialect=choice[0], template=choice[1])
 
     @Slot()
     def convert_model(self) -> None:
@@ -1687,3 +1690,36 @@ def ask_new_model_dialect(parent: QWidget | None = None) -> str | None:
     if not ok or label not in labels:
         return None
     return dialects[labels.index(label)].key
+
+
+EMPTY_MODEL_LABEL = "Empty model"
+
+
+def ask_new_model(parent: QWidget | None = None) -> tuple[str, dict | None] | None:
+    """
+    Asks for the format of a new model and for what it starts from: an empty model or
+    an example network.
+    :param parent: The parent widget.
+    :return: The dialect key and the dictionary the model starts from (None for an
+    empty model), or None if the user cancelled.
+    """
+    from pywr_editor.model.examples import example_model, examples
+
+    dialect = ask_new_model_dialect(parent)
+    if dialect is None:
+        return None
+    available = examples(dialect)
+    if not available:
+        return dialect, None
+    labels = [EMPTY_MODEL_LABEL] + [
+        f"{example.title} - {example.description}" for example in available
+    ]
+    label, ok = QInputDialog.getItem(
+        parent, "New model", "Start from", labels, 0, False
+    )
+    if not ok or label not in labels:
+        return None
+    index = labels.index(label)
+    if index == 0:
+        return dialect, None
+    return dialect, example_model(dialect, available[index - 1].key)

@@ -665,6 +665,21 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- (this commit) #160 start a new model from an example. New `model/examples.py`: three examples for each format
+  (single reservoir, river abstraction with a compensation flow, two reservoirs), built as plain dictionaries with the
+  nodes placed on the schematic (v1 `position.schematic`, v2 `meta.position.schematic`). `ModelConfig` and `MainWindow` take
+  a `template` dict that a model without a file starts from (deep copied); `ask_new_model` (main_window.py) asks for the
+  format with the existing `ask_new_model_dialect`, then for "Empty model" (first, so the old behaviour is a choice) or an
+  example; used by the ribbon "New" action and the start screen. Every example was run: v1 with pywr 1.31.1 (`Model.load`
+  + `run`), v2 with pywr 2.0.0rc1 (`python -m pywr run`; an early version of the v2 single reservoir was infeasible because
+  the catchment filled a reservoir that cannot spill, so the catchment flow is below the demand). Tests in
+  `tests/test_examples.py`: schema + editor validation have no diagnostics, nodes placed, v1 runs always, v2 runs when
+  `PYWR_NEXT_PYTHON` is set, the window opens each example, the chooser (empty, cancel).
+
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
