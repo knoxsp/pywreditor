@@ -52,6 +52,10 @@ class Diagnostic:
     component: tuple[str, str] | None = None
     """ The (kind, name) of the component with the issue. The kind is one of
     "node", "parameter", "recorder", "table" or "scenario" """
+    reference: tuple[str, str] | None = None
+    """ For a reference to a component that does not exist, the (kind, name) of the
+    missing component. The path is the location of the name. The kind is one of
+    "node", "parameter", "table" or "scenario" """
 
     @property
     def path_str(self) -> str:
@@ -330,7 +334,12 @@ def validate_model(
     model = model_config.json
     diagnostics: list[Diagnostic] = []
 
-    def add(severity: Severity, message: str, path: tuple):
+    def add(
+        severity: Severity,
+        message: str,
+        path: tuple,
+        reference: tuple[str, str] | None = None,
+    ):
         component = component_from_path(model, path)
         diagnostics.append(
             Diagnostic(
@@ -339,6 +348,7 @@ def validate_model(
                 message=message,
                 path=path,
                 component=component,
+                reference=reference,
             )
         )
 
@@ -403,6 +413,7 @@ def validate_model(
                             f'"{key}" refers to the parameter "{name}", which '
                             "does not exist",
                             path + (key,),
+                            ("parameter", name),
                         )
         for ref_path, kind, name, owner_type in _iter_references(config, path):
             exists = {
@@ -427,6 +438,7 @@ def validate_model(
                     else " (unless the custom component uses it differently)"
                 ),
                 ref_path,
+                (kind, name),
             )
 
     for i, node in enumerate(nodes):

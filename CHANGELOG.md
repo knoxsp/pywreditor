@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- **Repair references to missing components.** In the validation dialog a reference to a node, parameter, table or scenario that does not exist can be pointed at the most similar existing name, or the missing parameter or scenario can be created. Each repair is one undo step.
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
