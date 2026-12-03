@@ -24,6 +24,7 @@ from pywr_editor.model.repairs import (
     CreateComponentCommand,
     SetReferenceCommand,
     component_names,
+    owner_name,
     similar_name,
     value_at,
 )
@@ -334,23 +335,42 @@ class ValidationDialog(QDialog):
         diagnostic = self.selected_diagnostic()
         if diagnostic is None or diagnostic.reference is None:
             return
+        if self.app.editing_locked:
+            QMessageBox.information(
+                self,
+                "Repair the reference",
+                "The model cannot be changed while it is running.",
+            )
+            return
         kind, name = diagnostic.reference
+        model = self.model_config.json
         try:
-            current = value_at(self.model_config.json, diagnostic.path)
+            current = value_at(model, diagnostic.path)
         except (KeyError, IndexError, TypeError):
             current = None
-        if current != name:
-            # the model changed since the validation
+        owner = owner_name(model, diagnostic.path)
+        component = diagnostic.component
+        owner_changed = (
+            owner is not None
+            and component is not None
+            and component[0] in ("node", "scenario")
+            and component[1] != owner
+        )
+        names = component_names(self.model_config, kind)
+        if current != name or owner_changed or name in names:
+            # the model changed since the validation: the reference is not where it
+            # was, belongs to another component, or its target exists now
             self.validate()
             return
-        proposal = similar_name(name, component_names(self.model_config, kind))
+        proposal = similar_name(name, names)
         choice = self.ask_repair(diagnostic, proposal, kind in CREATABLE_KINDS)
+        refresh = self.app.components_tree.reload
         if choice == "point" and proposal is not None:
             command = SetReferenceCommand(
-                self.model_config, diagnostic.path, kind, proposal
+                self.model_config, diagnostic.path, kind, proposal, refresh
             )
         elif choice == "create":
-            command = CreateComponentCommand(self.model_config, kind, name)
+            command = CreateComponentCommand(self.model_config, kind, name, refresh)
         else:
             return
         self.app.undo_stack.push(command)

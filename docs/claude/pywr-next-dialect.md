@@ -679,6 +679,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   dangling name, the proposed name and the location before anything is applied (the buttons are "Use ...", "Create ..."
   and Cancel); a diagnostic that is stale (the value at the path changed) is not repaired and triggers a validation;
   validation runs again after a repair. pywr v2 diagnostics have no reference yet. Tests in `tests/test_repairs.py`.
+  Review follow-up: Repair is refused while editing is locked (a run started with the dialog open); the owner of a reference is found by its node or scenario name (`owner_name`, `locate` in `model/repairs.py`), so a diagnostic whose index now belongs to another node refreshes the validation instead of repairing, and undo/redo of `SetReferenceCommand` follow the owner after deletions and restores (and do nothing if it is gone); a target created since the validation refreshes instead of offering Create; `CreateComponentCommand` keeps the edited definition for redo, does not replace or delete a same-named component it did not create; both commands take a `refresh` callback (the components tree reload) called on redo and undo; tests in tests/test_repairs.py.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
