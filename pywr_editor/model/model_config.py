@@ -1,8 +1,10 @@
 import json
 import os
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Iterator
 
 import pyproj
 from pandas import period_range
@@ -42,6 +44,8 @@ class ModelConfig(QObject):
     change_recorded = Signal(object)
     """ Signal emitted with the ChangeSet when the change log stores a change. It is
     emitted before model_changed """
+    saved = Signal()
+    """ Signal emitted after the model was written to its file """
 
     def __init__(self, json_file: str | None = None):
         """
@@ -58,6 +62,8 @@ class ModelConfig(QObject):
         self.sidecar_error: str | None = None
         """ The reason why the file with the editor data cannot be read """
         self.change_log = ChangeLog()
+        self._batch_depth = 0
+        self._batch_pending = False
         """ The changes applied to the model since it was opened, as discrete diffs.
         The log only starts once the model is loaded, so the fixes applied to a model
         when it is opened are not logged """
@@ -104,10 +110,32 @@ class ModelConfig(QObject):
         :return: None
         """
         self.changed_ = True
+        # the changes are recorded once, when the batch ends
+        if self._batch_depth > 0:
+            self._batch_pending = True
+            return
         change_set = self.change_log.record(self.json, label)
         if change_set is not None:
             self.change_recorded.emit(change_set)
         self.model_changed.emit()
+
+    @contextmanager
+    def batch(self, label: str | None = None) -> Iterator[None]:
+        """
+        Groups the edits made inside the block in one change of the change log, so that
+        the model is compared with its snapshot once, instead of at each edit (e.g.
+        when the position of all the nodes is updated).
+        :param label: A description of the change for the change log. Optional.
+        :return: None
+        """
+        self._batch_depth += 1
+        try:
+            yield
+        finally:
+            self._batch_depth -= 1
+            if self._batch_depth == 0 and self._batch_pending:
+                self._batch_pending = False
+                self.has_changed(label)
 
     @property
     def last_change(self) -> ChangeSet | None:
@@ -576,6 +604,7 @@ class ModelConfig(QObject):
 
         self.change_log.mark_saved(self.json)
         self.reload_file_info()
+        self.saved.emit()
 
         return True
 

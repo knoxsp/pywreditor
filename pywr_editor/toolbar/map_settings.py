@@ -107,6 +107,17 @@ class MapSettings(QWidget):
         crs = self.model_config.stored_geographic_crs
         return crs if isinstance(crs, str) else self.model_config.geographic_crs
 
+    def show_stored_crs(self) -> None:
+        """
+        Shows the CRS stored in the model in the field and its message, e.g. after an
+        undo. The model is not changed.
+        :return: None
+        """
+        self.crs_field.blockSignals(True)
+        self.crs_field.setText(self.saved_crs())
+        self.crs_field.blockSignals(False)
+        self.update_crs_message()
+
     @Slot(bool)
     def on_geo_view_toggled(self, checked: bool) -> None:
         """

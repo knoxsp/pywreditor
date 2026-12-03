@@ -78,6 +78,59 @@ class TestPatch:
             apply_changes(model, changes)
         assert model == {"nodes": [{"name": "B"}]}
 
+    def test_values_that_differ_from_the_recorded_ones_are_not_overwritten(self):
+        changes = list(diff({"a": {"size": 1}}, {"a": {"size": 2}}))
+        # undoing a change of 1 -> 2 must not overwrite a value that is now 99
+        model = {"a": {"size": 99}}
+        with pytest.raises(PatchError):
+            apply_changes(model, changes, reverse=True)
+        assert model == {"a": {"size": 99}}
+        # the type is checked too
+        model = {"a": {"size": 2.0}}
+        with pytest.raises(PatchError):
+            apply_changes(model, changes, reverse=True)
+        # redoing needs the value that was there before
+        with pytest.raises(PatchError):
+            apply_changes({"a": {"size": 3}}, changes)
+
+    def test_missing_property_is_not_created(self):
+        changes = list(diff({"a": {"size": 1}}, {"a": {"size": 2}}))
+        model = {"a": {}}
+        with pytest.raises(PatchError):
+            apply_changes(model, changes, reverse=True)
+        assert model == {"a": {}}
+
+    def test_removed_item_must_be_the_recorded_one(self):
+        changes = list(diff({"nodes": [{"name": "A", "v": 1}]}, {"nodes": []}))
+        # the node was edited after: the redo must not delete the edited node
+        model = {"nodes": [{"name": "A", "v": 2}]}
+        with pytest.raises(PatchError):
+            apply_changes(model, changes)
+        assert model == {"nodes": [{"name": "A", "v": 2}]}
+
+    def test_the_order_must_be_the_recorded_one(self):
+        old = {"nodes": [{"name": "A"}, {"name": "B"}, {"name": "C"}]}
+        new = {"nodes": [{"name": "C"}, {"name": "A"}, {"name": "B"}]}
+        changes = list(diff(old, new))
+        with pytest.raises(PatchError):
+            apply_changes(
+                {"nodes": [{"name": "B"}, {"name": "A"}, {"name": "C"}]}, changes
+            )
+
+    def test_groups_are_applied_all_or_none(self):
+        from pywr_editor.model.change_patch import apply_change_groups
+
+        first = list(diff({"s": []}, {"s": [{"name": "a"}]}))
+        second = list(
+            diff({"s": [{"name": "a"}]}, {"s": [{"name": "a"}, {"name": "b"}]})
+        )
+        # "a" disappeared, so the first group cannot be undone after the second
+        model = {"s": [{"name": "b"}]}
+        before = copy.deepcopy(model)
+        with pytest.raises(PatchError):
+            apply_change_groups(model, [first, second], reverse=True)
+        assert model == before
+
 
 def random_model(rng: random.Random) -> dict:
     names = list("ABCDEFGHIJ")

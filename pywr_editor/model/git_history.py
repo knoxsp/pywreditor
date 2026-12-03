@@ -30,7 +30,7 @@ GIT_TIMEOUT = 20
 """ The seconds git can take to run a command """
 STASH_MARKER = "pywr-editor"
 """ The stashes created by the editor start with this text, followed by the model file
-name, to tell them from the stashes of the other files """
+path in the repository, to tell them from the stashes of the other files """
 
 _FIELD = "\x1f"
 _RECORD = "\x1e"
@@ -133,7 +133,15 @@ class GitHistory:
 
     @property
     def _paths(self) -> list[str]:
-        """The files of the model in the repository, that exist or are tracked."""
+        """
+        The files of the model in the repository. The sidecar is always included, even
+        if it does not exist anymore, as its history has the previous editor data.
+        """
+        return [self.model_path, self.sidecar_path]
+
+    @property
+    def _existing_paths(self) -> list[str]:
+        """The files of the model that exist or are tracked, which git can stash."""
         paths = [self.model_path]
         tracked = self._git("ls-files", "--", self.sidecar_path, check=False).strip()
         if tracked or self.sidecar_file.exists():
@@ -263,10 +271,17 @@ class GitHistory:
     def has_uncommitted_files(self) -> bool:
         """
         Returns True if the model file or its sidecar is not the same as in the last
-        commit (including files that git does not track yet).
+        commit (including the files that git does not track yet or ignores).
         """
+        # ignored files are listed only on request: an ignored sidecar can have the
+        # editor data of the user, which must not be overwritten
         status = self._git(
-            "status", "--porcelain", "--untracked-files=all", "--", *self._paths
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignored",
+            "--",
+            *self._paths,
         )
         return bool(status.strip())
 
@@ -306,9 +321,11 @@ class GitHistory:
         stashes = []
         for record in output.split(_RECORD):
             fields = record.strip("\n").split(_FIELD)
-            if len(fields) != 3 or prefix not in fields[2]:
+            # the subject is "On <branch>: <message>"
+            marker = f": {prefix}"
+            if len(fields) != 3 or marker not in fields[2]:
                 continue
-            note = fields[2].split(prefix, 1)[1].strip()
+            note = fields[2].split(marker, 1)[1].strip()
             stashes.append(
                 Stash(
                     hash=fields[0], date=datetime.fromisoformat(fields[1]), message=note
@@ -318,7 +335,9 @@ class GitHistory:
 
     @property
     def _stash_prefix(self) -> str:
-        return f"{STASH_MARKER}: {self.json_file.name} |"
+        # the path identifies the model, as the repository can have models with the
+        # same file name in different folders
+        return f"{STASH_MARKER}: {self.model_path} |"
 
     def stash(self, note: str = "") -> None:
         """
@@ -330,9 +349,8 @@ class GitHistory:
         if not self.has_uncommitted_files():
             raise GitError("There are no uncommitted changes to stash")
         message = f"{self._stash_prefix} {note.strip() or 'changes'}"
-        self._git(
-            "stash", "push", "--include-untracked", "-m", message, "--", *self._paths
-        )
+        # --all includes the files that git ignores
+        self._git("stash", "push", "--all", "-m", message, "--", *self._existing_paths)
 
     def _stash_ref(self, stash: Stash) -> str:
         """Finds the current reference of a stash, which changes with new stashes."""

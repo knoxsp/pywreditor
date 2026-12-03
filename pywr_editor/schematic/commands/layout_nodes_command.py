@@ -45,14 +45,17 @@ class LayoutNodesCommand(ModelUndoCommand):
         :param positions: The positions by node name.
         :return: None
         """
-        for name, position in positions.items():
-            if self.geographic:
-                self.model_config.nodes.set_geographic_position(
-                    node_name=name, position=position
-                )
-            else:
-                self.model_config.nodes.set_position(node_name=name, position=position)
-        self.model_config.has_changed()
+        # one change for all the nodes
+        with self.model_config.batch():
+            for name, position in positions.items():
+                if self.geographic:
+                    self.model_config.nodes.set_geographic_position(
+                        node_name=name, position=position
+                    )
+                else:
+                    self.model_config.nodes.set_position(
+                        node_name=name, position=position
+                    )
         self.schematic.reload()
 
     @tracked

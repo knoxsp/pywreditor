@@ -184,6 +184,52 @@ class TestGitHistory:
         found.apply_stash(found.stashes()[0])
         assert (repo / "sub" / ".pywr-editor" / "model.json.json").exists()
 
+    def test_ignored_sidecar_is_not_overwritten(self, repo):
+        found = history(repo)
+        # the sidecar is ignored and not in the repository
+        git(repo, "rm", "-q", "--cached", "-r", "sub/.pywr-editor")
+        (repo / ".gitignore").write_text(".pywr-editor/\n")
+        commit(repo, "ignore the sidecar")
+        sidecar = repo / "sub" / ".pywr-editor" / "model.json.json"
+        assert sidecar.exists() and found.has_uncommitted_files()
+        first = found.commits()[-1]
+        with pytest.raises(GitError, match="uncommitted"):
+            found.restore(first.hash)
+        assert sidecar.exists()
+        # the ignored file is kept in the stash
+        found.stash("ignored sidecar")
+        assert not sidecar.exists()
+        found.apply_stash(found.stashes()[0])
+        assert sidecar.exists()
+
+    def test_models_with_the_same_name_have_their_own_stashes(self, repo):
+        other = repo / "other"
+        other.mkdir()
+        (other / "model.json").write_text(
+            json.dumps({"metadata": {}, "nodes": [], "edges": []})
+        )
+        commit(repo, "second model")
+        first = history(repo)
+        second = GitHistory.find(other / "model.json")
+
+        write(repo, [{"name": "A", "type": "input", "max_flow": 99}])
+        first.stash("first model")
+        (other / "model.json").write_text(
+            json.dumps({"metadata": {"title": "x"}, "nodes": [], "edges": []})
+        )
+        second.stash("second model")
+        assert [s.message for s in first.stashes()] == ["first model"]
+        assert [s.message for s in second.stashes()] == ["second model"]
+
+    def test_history_includes_a_deleted_sidecar(self, repo):
+        found = history(repo)
+        write(repo, [{"name": "A", "type": "input", "max_flow": 5}], sidecar=None)
+        commit(repo, "delete the sidecar")
+        subjects = [c.subject for c in found.commits()]
+        assert subjects[:2] == ["delete the sidecar", "add a shape"]
+        changes = found.commit_changes(found.commits()[0])
+        assert any(c.kind == REMOVED and c.section == "pywr_editor" for c in changes)
+
     def test_other_stashes_are_ignored(self, repo):
         found = history(repo)
         write(repo, [{"name": "A", "type": "input", "max_flow": 7}])

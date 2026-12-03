@@ -40,16 +40,13 @@ from pywr_editor.dialogs import (
 from pywr_editor.model import ModelConfig
 from pywr_editor.model.change_log import ChangeSet
 from pywr_editor.model.sidecar import split_model
-from pywr_editor.model.undo import (
-    ChangeSetCommand,
-    ModelUndoCommand,
-    is_schematic_change,
-)
+from pywr_editor.model.undo import ChangeSetCommand, ModelUndoCommand
 from pywr_editor.schematic import Schematic, get_scaling_factor
 from pywr_editor.style import AppStylesheet, Theme
 from pywr_editor.toolbar import (
     AppearanceSettings,
     GridSettings,
+    LibraryPanel,
     MapSettings,
     ModelNavigationSettings,
     RunSettings,
@@ -1057,9 +1054,9 @@ class MainWindow(QMainWindow):
             status = self.model_config.save()
             if status is not True:
                 self.error_message.emit(status, False)
-            else:
-                self.save.emit()
-                self.undo_stack.setClean()
+                return False
+            self.save.emit()
+            self.undo_stack.setClean()
         else:
             file_dialog = QFileDialog()
             file_dialog.setNameFilter("JSON file (*.json)")
@@ -1071,7 +1068,8 @@ class MainWindow(QMainWindow):
                 self.model_file = model_file
                 self.model_config.json_file = model_file
                 self.app_actions.get("copy-file-path").setEnabled(True)
-                self.save_model()
+                if not self.save_model():
+                    return False
                 self.undo_stack.setClean()
             else:
                 return False
@@ -1118,7 +1116,7 @@ class MainWindow(QMainWindow):
         :return: None
         """
         # commands are changing the model, or are about to be added to the stack
-        if ModelUndoCommand.is_running() or is_schematic_change(change_set.changes):
+        if ModelUndoCommand.is_running():
             return
         self.undo_stack.push(
             ChangeSetCommand(
@@ -1135,11 +1133,34 @@ class MainWindow(QMainWindow):
         :param sections: The sections of the model that changed.
         :return: None
         """
-        if sections & {"nodes", "edges"}:
+        # the editor data (shapes, node styles, GIS layers, ...) is in "pywr_editor"
+        if sections & {"nodes", "edges", "pywr_editor"}:
             self.schematic.reload()
+        if "pywr_editor" in sections:
+            self.schematic.refresh_gis_layers()
+        if sections & {"metadata", "pywr_editor"}:
+            self.sync_crs()
+        if "includes" in sections:
+            # the custom classes the library shows depend on the imports
+            panel = self.findChild(LibraryPanel)
+            if panel is not None:
+                panel.reload()
         self.components_tree.reload()
         if "timestepper" in sections:
             self.sync_timestepper_widgets()
+
+    def sync_crs(self) -> None:
+        """
+        Uses the CRS of the model after it was changed by an undo or redo: the
+        projector and the map are updated, and the field of the toolbar shows it.
+        The model is not changed.
+        :return: None
+        """
+        crs = self.model_config.geographic_crs
+        projector = getattr(self.schematic, "_geo_projector", None)
+        if projector is None or projector.source_crs != crs:
+            self.schematic.on_geographic_crs_changed()
+        self.map_settings.show_stored_crs()
 
     def sync_timestepper_widgets(self) -> None:
         """
@@ -1194,7 +1215,12 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Save,
         )
-        return answer == QMessageBox.StandardButton.Save and self.save_model()
+        # the files must not be changed if the model is not saved
+        return (
+            answer == QMessageBox.StandardButton.Save
+            and self.save_model()
+            and not self.model_config.has_changes
+        )
 
     def reopen_model(self) -> None:
         """

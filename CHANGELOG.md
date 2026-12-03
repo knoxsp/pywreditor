@@ -22,6 +22,13 @@ before a version is restored, so they are not lost
 - Every edit of the model can be undone and redone, not only the ones made on the schematic: parameters, recorders,
 tables, scenarios, imports, the metadata, the timestepper and the node settings. Edits made together (for example
 by saving a dialog) are one step. An edit made after an undo replaces the steps that could be redone
+- An undo or redo is refused, and the model is not changed, if a value of the model is not the one the step recorded
+(for example a size edited after the step), or if the model cannot take all the merged steps. The map CRS and the
+node library follow an undo of the metadata and of the imports. The edits of shapes, GIS layers and node styles made
+in a dialog can be undone too
+- Git history: ignored editor data (sidecar) files are treated as uncommitted changes, and are kept in the stash. The
+stashes are tied to the model path, so models with the same file name in a repository have their own stashes, and the
+history lists the commits that deleted the editor data file
 - Geographic view: nodes can be placed by their geographic position and shown on top of OpenStreetMap tiles. A toggle
 switches between the schematic and the geographic coordinate systems, nodes can be moved in either, and a minimap
 gives an overview. The map CRS, GIS layers (shapefiles) and other options are managed from the Schematic -> Map

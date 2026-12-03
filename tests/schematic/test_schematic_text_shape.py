@@ -163,15 +163,18 @@ class TestSchematicTextShape:
         font_size_widget.spin_box.setValue(40)
         qtbot.mouseClick(dialog_form.save_button, Qt.MouseButton.LeftButton)
 
-        # 4. Test redo and undo operation again
-        qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
-        assert undo_button.isEnabled() is True
+        # 4. The edit is a step of its own: it replaces the undone deletion, which
+        # cannot be done again
         assert redo_button.isEnabled() is False
-        self.is_shape_deleted(model_config, schematic, self.shape_id)
-
+        assert undo_button.isEnabled() is True
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True
+        self.is_shape_restored(model_config, schematic, shape_config)
+
+        qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
+        assert undo_button.isEnabled() is True
+        assert redo_button.isEnabled() is False
 
         shape_config.shape_dict["text"] = "I changed the label"
         shape_config.shape_dict["font_size"] = 40
@@ -244,13 +247,17 @@ class TestSchematicTextShape:
         assert undo_command.added_shape_config == shape_config
         assert undo_command.tracker_shape_config is None
 
-        # undo
+        # undo. The edit of the dialog is a step of its own, after the shape was added
+        assert window.undo_stack.count() == 2
+        qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
+        assert undo_button.isEnabled() is True
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True
         self.is_shape_deleted(model_config, schematic, new_shape_id)
 
         # 5. Test redo operation - the new configuration is restored
+        qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is True
         assert redo_button.isEnabled() is False
@@ -260,6 +267,7 @@ class TestSchematicTextShape:
         self.is_shape_restored(model_config, schematic, shape_config)
 
         # 6. Delete again
+        qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True

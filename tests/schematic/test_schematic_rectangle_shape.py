@@ -189,13 +189,17 @@ class TestSchematicRectangleShape:
         assert undo_command.added_shape_config == shape_config
         assert undo_command.tracker_shape_config is None
 
-        # undo
+        # undo. The edit of the dialog is a step of its own, after the shape was added
+        assert window.undo_stack.count() == 2
+        qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
+        assert undo_button.isEnabled() is True
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True
         self.is_shape_deleted(model_config, schematic, new_shape_id)
 
         # 5. Test redo operation - the new configuration is restored
+        qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is True
         assert redo_button.isEnabled() is False
@@ -204,6 +208,7 @@ class TestSchematicRectangleShape:
         self.is_shape_restored(model_config, schematic, shape_config)
 
         # 6. Delete again
+        qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True
@@ -368,6 +373,7 @@ class TestSchematicRectangleShape:
         assert redo_button.isEnabled() is False
 
         # 5. Change the border size
+        original_border_size = shape_config.shape_dict.get("border_size")
         shape_item.on_edit_shape()
         # noinspection PyTypeChecker
         form: ShapeDialogForm = window.findChild(ShapeDialogForm)
@@ -381,7 +387,9 @@ class TestSchematicRectangleShape:
         del new_shape_dict["border_size"]
         assert model_config.shapes.find(self.shape_id, as_dict=True) == new_shape_dict
 
-        # 6. Test redo command
+        # 6. Test redo command. The edit of the dialog is a step of its own
+        qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
+        assert undo_button.isEnabled() is True
         qtbot.mouseClick(undo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is False
         assert redo_button.isEnabled() is True
@@ -391,8 +399,8 @@ class TestSchematicRectangleShape:
         assert shape_config.y == 800
         assert shape_config.width == 300
         assert shape_config.height == 300
-        # check that the new style is preserved
-        assert "border_size" not in shape_config.shape_dict
+        # the edit of the style was undone too
+        assert shape_config.shape_dict.get("border_size") == original_border_size
 
         shape_item = schematic.shape_items[self.shape_id]
         assert shape_item.mapToScene(shape_item.rect().x(), 0).x() == 800
@@ -401,6 +409,7 @@ class TestSchematicRectangleShape:
         assert shape_item.rect().height() == 300
 
         # 7. Test Redo command
+        qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         qtbot.mouseClick(redo_button, Qt.MouseButton.LeftButton)
         assert undo_button.isEnabled() is True
         assert redo_button.isEnabled() is False

@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtWidgets import QMessageBox
 
 from pywr_editor import MainWindow
-from pywr_editor.model.undo import ModelUndoCommand
+from pywr_editor.model.undo import ModelUndoCommand, untracked
 from pywr_editor.widgets import DateEdit
 from tests.utils import resolve_model_path
 
@@ -91,10 +91,17 @@ class TestUndoModelChanges:
     def test_schematic_edits_are_not_added_twice(self, window):
         model = window.model_config
         count = window.undo_stack.count()
-        # dragging changes the position of the node before the command is added
         name = model.nodes.names[0]
-        model.nodes.set_position(node_name=name, position=[10, 20])
+        # changes that are not edits of the user are not added
+        with untracked():
+            model.nodes.set_position(node_name=name, position=[10, 20])
         assert window.undo_stack.count() == count
+        # an edit made without a command can be undone
+        model.nodes.set_position(node_name=name, position=[30, 40])
+        assert window.undo_stack.count() == count + 1
+        window.undo_stack.undo()
+        assert model.nodes.node(model.nodes.config(name)).position == [10, 20]
+        count = window.undo_stack.count() - 1
 
         # the command of the schematic changes the model, and is one step
         from pywr_editor.schematic.commands.add_node_command import AddNodeCommand
@@ -129,6 +136,67 @@ class TestUndoModelChanges:
         window.undo_stack.undo()
         assert model.json == before
         assert len(warnings) == 1 and "cannot be undone" in warnings[0]
+
+    def test_crs_is_synchronised_after_undo(self, window):
+        model = window.model_config
+        original = model.geographic_crs
+        window.map_settings.crs_field.setText("EPSG:27700")
+        window.map_settings.on_crs_edited()
+        assert window.schematic._geo_projector.source_crs == "EPSG:27700"
+
+        window.undo_stack.undo()
+        assert model.geographic_crs == original
+        assert window.schematic._geo_projector.source_crs == original
+        assert window.map_settings.crs_field.text() == original
+        window.undo_stack.redo()
+        assert window.schematic._geo_projector.source_crs == "EPSG:27700"
+        assert window.map_settings.crs_field.text() == "EPSG:27700"
+
+    def test_library_is_reloaded_after_undoing_imports(self, window, monkeypatch):
+        from pywr_editor.toolbar import LibraryPanel
+
+        calls = []
+        monkeypatch.setattr(LibraryPanel, "reload", lambda self: calls.append(1))
+        window.refresh_after_undo({"includes"})
+        assert calls
+
+    def test_failed_save_is_reported(self, window, monkeypatch):
+        monkeypatch.setattr(window.model_config, "save", lambda: "disk full")
+        window.model_config.scenarios.update("temp", {"size": 1})
+        messages = []
+        # the handler opens a dialog
+        monkeypatch.setattr(
+            window, "on_error_message", lambda *args: messages.append(args[0])
+        )
+        window.error_message.disconnect()
+        window.error_message.connect(window.on_error_message)
+        assert window.save_model() is False
+        assert messages == ["disk full"]
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *args: QMessageBox.StandardButton.Save,
+        )
+        assert window.save_before_changing_files() is False
+
+    def test_layout_is_one_change(self, window, monkeypatch):
+        from pywr_editor.schematic.commands.layout_nodes_command import (
+            LayoutNodesCommand,
+        )
+
+        model = window.model_config
+        calls = []
+        original = model.change_log.record
+        monkeypatch.setattr(
+            model.change_log,
+            "record",
+            lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs),
+        )
+        positions = {
+            name: [i * 10.0, i * 5.0] for i, name in enumerate(model.nodes.names)
+        }
+        window.undo_stack.push(LayoutNodesCommand(window.schematic, positions))
+        assert len(calls) == 1
 
 
 def test_all_commands_track_that_they_run():

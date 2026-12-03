@@ -80,6 +80,8 @@ class ChangesDialog(QDialog):
         self.populate()
         # keep the list up to date while the dialog is open
         self.model_config.model_changed.connect(self.on_model_changed)
+        # the changes are marked as saved and the summary has a new baseline
+        self.model_config.saved.connect(self.on_model_changed)
 
     def _session_tab(self) -> QWidget:
         """

@@ -12,6 +12,7 @@ from pywr_editor.model.change_log import (
     Change,
     _canonical,
     format_path,
+    format_value,
 )
 
 """
@@ -64,15 +65,34 @@ def _resolve(model: Any, path: tuple) -> Any:
     return value
 
 
-def _delete(model: Any, change: Change) -> None:
+def _check_value(change: Change, current: Any, expected: Any) -> None:
+    """
+    Checks that a value of the model is the one the change expects. The type is
+    compared too, as 1 == True and 1 == 1.0 in Python.
+    :param change: The change.
+    :param current: The value in the model.
+    :param expected: The value that the model had when the change was made.
+    :return: None
+    """
+    if expected is not _MISSING and _canonical(current) != _canonical(expected):
+        raise PatchError(
+            f"{change.path_text} is {format_value(current)} instead of "
+            f"{format_value(expected)}"
+        )
+
+
+def _delete(model: Any, change: Change, expected: Any) -> None:
     parent = _resolve(model, change.path[:-1])
     key = change.path[-1]
     if isinstance(parent, dict):
         if key not in parent:
             raise PatchError(f"{change.path_text} does not exist in the model")
+        _check_value(change, parent[key], expected)
         del parent[key]
     elif isinstance(parent, list) and isinstance(key, ByKey):
-        del parent[_find(parent, key)]
+        index = _find(parent, key)
+        _check_value(change, parent[index], expected)
+        del parent[index]
     else:
         raise PatchError(f"{change.path_text} cannot be removed")
 
@@ -99,29 +119,37 @@ def _insert(model: Any, change: Change, value: Any) -> None:
         raise PatchError(f"{change.path_text} cannot be added")
 
 
-def _set(model: Any, change: Change, value: Any) -> None:
+def _set(model: Any, change: Change, value: Any, expected: Any) -> None:
     if not change.path:
         raise PatchError("The model cannot be replaced")
     parent = _resolve(model, change.path[:-1])
     key = change.path[-1]
+    # the value must exist: it is changed, not created
     try:
-        parent[key] = copy.deepcopy(value)
+        current = parent[key]
     except (KeyError, IndexError, TypeError) as error:
         raise PatchError(f"{change.path_text} does not exist in the model") from error
+    _check_value(change, current, expected)
+    parent[key] = copy.deepcopy(value)
 
 
-def _reorder(model: Any, change: Change, order: list[str]) -> None:
+def _reorder(model: Any, change: Change, order: list[str], expected: list[str]) -> None:
     target = _resolve(model, change.path)
     if not isinstance(target, list):
         raise PatchError(f"{change.path_text} is not a list")
     # items identified by their name or id
     for field in _ITEM_KEYS:
         if all(isinstance(i, dict) and i.get(field) in order for i in target):
+            current = [item[field] for item in target]
+            if current != expected:
+                raise PatchError(f"The order of {change.path_text} is different")
             position = {name: index for index, name in enumerate(order)}
             target.sort(key=lambda item: position[item[field]])
             return
 
     # items identified by their content. Equal items take the positions in turn
+    if [_canonical(item) for item in target] != expected:
+        raise PatchError(f"The order of {change.path_text} is different")
     slots: dict[str, list[int]] = {}
     for index, text in enumerate(order):
         slots.setdefault(text, []).append(index)
@@ -143,10 +171,27 @@ def apply_changes(model: dict, changes: list[Change], reverse: bool = False) -> 
     :param reverse: Whether to undo the changes.
     :return: None
     """
+    apply_change_groups(model, [changes], reverse)
+
+
+def apply_change_groups(
+    model: dict, groups: list[list[Change]], reverse: bool = False
+) -> None:
+    """
+    Applies the changes of more edits to the model, in place, one edit after the other.
+    The model is not changed if any of the changes does not match it.
+    :param model: The model dictionary.
+    :param groups: The changes of each edit, in the order the edits were made.
+    :param reverse: Whether to undo the changes. The edits are then undone from the
+    last to the first.
+    :return: None
+    """
+    ordered = list(reversed(groups)) if reverse else list(groups)
     # try on a copy first, so that the model is not left half-changed
     apply_to = copy.deepcopy(model)
     for target in (apply_to, model):
-        _apply(target, changes, reverse)
+        for group in ordered:
+            _apply(target, group, reverse)
 
 
 def _apply(model: dict, changes: list[Change], reverse: bool) -> None:
@@ -155,23 +200,25 @@ def _apply(model: dict, changes: list[Change], reverse: bool) -> None:
         kind = change.kind
         if reverse:
             kind = {ADDED: REMOVED, REMOVED: ADDED}.get(kind, kind)
+        # the value after the change is applied, and the one that the model must have
         value = change.old if reverse else change.new
+        before = change.new if reverse else change.old
         if kind == REMOVED:
-            deletes.append(change)
+            deletes.append((change, before))
         elif kind == ADDED:
             # the value that is inserted is the one that the change adds, or removes
             inserts.append((change, change.old if reverse else change.new))
         elif kind == REORDERED:
-            reorders.append((change, value))
+            reorders.append((change, value, before))
         elif kind == CHANGED:
-            sets.append((change, value))
+            sets.append((change, value, before))
 
-    for change in deletes:
-        _delete(model, change)
-    for change, order in reorders:
-        _reorder(model, change, order)
-    for change, value in sets:
-        _set(model, change, value)
+    for change, expected in deletes:
+        _delete(model, change, expected)
+    for change, order, expected in reorders:
+        _reorder(model, change, order, expected)
+    for change, value, expected in sets:
+        _set(model, change, value, expected)
     # insert at the original position, from the first to the last
     for change, value in sorted(
         inserts, key=lambda c: -1 if c[0].index is None else c[0].index

@@ -1,11 +1,12 @@
 import functools
 import time
-from typing import Callable
+from contextlib import contextmanager
+from typing import Callable, Iterator
 
 from PySide6.QtGui import QUndoCommand
 
 from pywr_editor.model.change_log import Change
-from pywr_editor.model.change_patch import PatchError, apply_changes
+from pywr_editor.model.change_patch import PatchError, apply_change_groups
 
 """
  The undo commands that change the model.
@@ -21,9 +22,19 @@ MERGE_SECONDS = 0.2
 saving a dialog) can change the model more than once """
 CHANGE_SET_COMMAND_ID = 0x4D43
 
-SCHEMATIC_SECTIONS = ("edges", "pywr_editor")
-""" The sections of the model the schematic changes by itself, while the user drags
-items, and that its commands undo """
+
+@contextmanager
+def untracked() -> Iterator[None]:
+    """
+    Context manager for the changes to the model that must not be added to the undo
+    stack, e.g. the node positions that are set automatically or the settings of the
+    view.
+    """
+    ModelUndoCommand.running += 1
+    try:
+        yield
+    finally:
+        ModelUndoCommand.running -= 1
 
 
 def tracked(method: Callable) -> Callable:
@@ -57,24 +68,6 @@ class ModelUndoCommand(QUndoCommand):
     def is_running() -> bool:
         """Returns True if a command is doing or undoing a change."""
         return ModelUndoCommand.running > 0
-
-
-def is_schematic_change(changes: list[Change]) -> bool:
-    """
-    Checks whether the changes are made by the schematic while items are dragged, and
-    are undone by its own commands: the position and style of the nodes, the edges and
-    the editor data.
-    :param changes: The changes.
-    :return: True if all the changes are of this type.
-    """
-    for change in changes:
-        path = change.path
-        if path and path[0] in SCHEMATIC_SECTIONS:
-            continue
-        if len(path) >= 3 and path[0] == "nodes" and path[2] == "position":
-            continue
-        return False
-    return True
 
 
 class ChangeSetCommand(ModelUndoCommand):
@@ -150,8 +143,8 @@ class ChangeSetCommand(ModelUndoCommand):
         :return: None
         """
         try:
-            for group in reversed(self.groups) if reverse else self.groups:
-                apply_changes(self.model_config.json, group, reverse=reverse)
+            # all the edits are checked before the model is changed
+            apply_change_groups(self.model_config.json, self.groups, reverse=reverse)
         except PatchError as error:
             if self.on_error is not None:
                 self.on_error(

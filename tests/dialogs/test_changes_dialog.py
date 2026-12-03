@@ -37,6 +37,20 @@ class TestChangesDialog:
         # do not prompt to save the model when the window is closed
         model.reset_change_flag()
 
+    def test_dialog_is_refreshed_when_the_model_is_saved(self, qtbot, tmp_path):
+        import shutil
+
+        file = tmp_path / "model.json"
+        shutil.copy(resolve_model_path("model_1.json"), file)
+        model = ModelConfig(str(file))
+        dialog = ChangesDialog(model_config=model)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        model.start_date = "2001-01-01"
+        assert "not saved" in dialog.tree.topLevelItem(0).text(2)
+        assert model.save() is True
+        assert "not saved" not in dialog.tree.topLevelItem(0).text(2)
+
     def test_summary_shows_the_net_changes(self, qtbot, tmp_path):
         import shutil
 
@@ -175,6 +189,28 @@ class TestChangesDialogGit:
 
         stashes_tab.delete()
         assert stashes_tab.tree.topLevelItemCount() == 0
+
+    def test_commit_with_one_change_can_be_expanded_again(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        file = self.make_repo(tmp_path)
+        dialog = ChangesDialog(
+            model_config=ModelConfig(str(file)),
+            prepare=lambda: True,
+            reopen=lambda: None,
+        )
+        qtbot.addWidget(dialog)
+        tab = dialog.git_tabs[0]
+        tab.refresh()
+        # the commit that changed the start date has one change
+        items = [tab.tree.topLevelItem(i) for i in range(tab.tree.topLevelItemCount())]
+        item = next(i for i in items if "change start date" in i.text(3))
+        for _ in range(3):
+            item.setExpanded(True)
+            item.setExpanded(False)
+        item.setExpanded(True)
+        assert item.childCount() == 1
+        assert "timestepper.start" in item.child(0).text(3)
 
     def test_cancelled_by_prepare(self, qtbot, tmp_path, monkeypatch):
         from PySide6.QtWidgets import QMessageBox

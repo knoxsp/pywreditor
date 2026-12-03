@@ -169,7 +169,11 @@ class GitHistoryTab(GitTabBase):
         :param item: The expanded item.
         :return: None
         """
-        if item.childCount() != 1 or item.child(0).data(0, ROLE)[0] != LOADING:
+        # the children of a loaded item (changes, "No change", errors) have no data
+        if item.childCount() != 1:
+            return
+        child_data = item.child(0).data(0, ROLE)
+        if child_data is None or child_data[0] != LOADING:
             return
         kind, commit = item.data(0, ROLE)
         item.takeChild(0)

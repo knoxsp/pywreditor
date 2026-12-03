@@ -96,21 +96,22 @@ class MoveItemCommand(ModelUndoCommand):
             self.logger.debug(f"Moved {len(self.moved_item_configs)} items")
         # redo position after undo
         else:
-            for item_config, position in zip(
-                self.moved_item_configs, self.updated_positions
-            ):
-                if isinstance(item_config, NodeConfig):
-                    self.set_node_position(item_config.name, position)
-                    self.logger.debug(
-                        f"Moved node '{item_config.name}' back to {position}"
-                    )
-                else:
-                    self.model_config.shapes.set_position(
-                        shape_id=item_config.id, position=position
-                    )
-                    self.logger.debug(
-                        f"Moved shape '{item_config.id}' back to {position}"
-                    )
+            with self.model_config.batch():
+                for item_config, position in zip(
+                    self.moved_item_configs, self.updated_positions
+                ):
+                    if isinstance(item_config, NodeConfig):
+                        self.set_node_position(item_config.name, position)
+                        self.logger.debug(
+                            f"Moved node '{item_config.name}' back to {position}"
+                        )
+                    else:
+                        self.model_config.shapes.set_position(
+                            shape_id=item_config.id, position=position
+                        )
+                        self.logger.debug(
+                            f"Moved shape '{item_config.id}' back to {position}"
+                        )
             self.schematic.reload()
 
     @tracked
@@ -119,20 +120,21 @@ class MoveItemCommand(ModelUndoCommand):
         Restores the previous position.
         :return: None
         """
-        for item_config, prev_position in zip(
-            self.moved_item_configs, self.prev_positions
-        ):
-            if isinstance(item_config, NodeConfig):
-                self.set_node_position(item_config.name, prev_position)
-                self.logger.debug(
-                    f"Restored position '{item_config.name}' to {prev_position}"
-                )
-            else:
-                self.model_config.shapes.set_position(
-                    shape_id=item_config.id, position=prev_position
-                )
-                self.logger.debug(
-                    f"Restored position '{item_config.id}' to {prev_position}"
-                )
+        with self.model_config.batch():
+            for item_config, prev_position in zip(
+                self.moved_item_configs, self.prev_positions
+            ):
+                if isinstance(item_config, NodeConfig):
+                    self.set_node_position(item_config.name, prev_position)
+                    self.logger.debug(
+                        f"Restored position '{item_config.name}' to {prev_position}"
+                    )
+                else:
+                    self.model_config.shapes.set_position(
+                        shape_id=item_config.id, position=prev_position
+                    )
+                    self.logger.debug(
+                        f"Restored position '{item_config.id}' to {prev_position}"
+                    )
 
         self.schematic.reload()
