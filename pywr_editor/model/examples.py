@@ -126,8 +126,9 @@ def _v1_abstraction() -> dict:
 def _v1_two_reservoirs() -> dict:
     return _v1_model(
         "Two reservoirs and a demand",
-        "Two reservoirs supply a demand. The cost of the second one is higher, so "
-        "the first is used before it.",
+        "Two reservoirs supply a demand. The storage cost of the first one is lower "
+        "(more negative), so water is kept in it and the second one is drawn down "
+        "first.",
         [
             ("Catchment 1", "Catchment", (100, 150), {"flow": 8}),
             ("Catchment 2", "Catchment", (100, 450), {"flow": 5}),
@@ -250,8 +251,9 @@ def _v2_abstraction() -> dict:
 def _v2_two_reservoirs() -> dict:
     return _v2_model(
         "Two reservoirs and a demand",
-        "Two reservoirs supply a demand. The cost of the second one is higher, so "
-        "the first is used before it.",
+        "Two reservoirs supply a demand. The storage cost of the first one is lower "
+        "(more negative), so water is kept in it and the second one is drawn down "
+        "first.",
         [
             ("Catchment 1", "Catchment", (100, 150), {"flow": _literal(8)}),
             ("Catchment 2", "Catchment", (100, 450), {"flow": _literal(5)}),
@@ -310,7 +312,7 @@ EXAMPLES: dict[str, list[Example]] = {
         Example(
             "two-reservoirs",
             "Two reservoirs",
-            "Two reservoirs supplying a demand in order of cost.",
+            "Two reservoirs supplying a demand; the second is drawn down first.",
             _v1_two_reservoirs,
         ),
     ],
@@ -330,7 +332,7 @@ EXAMPLES: dict[str, list[Example]] = {
         Example(
             "two-reservoirs",
             "Two reservoirs",
-            "Two reservoirs supplying a demand in order of cost.",
+            "Two reservoirs supplying a demand; the second is drawn down first.",
             _v2_two_reservoirs,
         ),
     ],

@@ -153,6 +153,9 @@ def test_the_window_opens_an_example(qtbot, dialect, key):
     expected = model["nodes"] if dialect == "v1" else model["network"]["nodes"]
     assert window.model_config.nodes.count == len(expected)
     assert len(window.schematic.node_items) == window.model_config.nodes.count
+    # the example is not saved: it can be saved and closing asks about it
+    assert window.model_config.has_changes
+    assert window.app_actions.get("save-model").isEnabled()
     window.model_config.reset_change_flag()
     window.prompt_unsaved_changes = False
     window.close()
@@ -165,3 +168,21 @@ def test_an_empty_window_has_no_nodes(qtbot):
     window.model_config.reset_change_flag()
     window.prompt_unsaved_changes = False
     window.close()
+
+
+@pytest.mark.parametrize("dialect", ["v1", "next"])
+def test_the_two_reservoir_description_matches_the_costs(dialect):
+    """The reservoir with the lower (more negative) storage cost keeps its water."""
+    model = example_model(dialect, "two-reservoirs")
+    if dialect == "v1":
+        nodes = {n["name"]: n for n in model["nodes"]}
+        cost = {name: nodes[name]["cost"] for name in ("Reservoir 1", "Reservoir 2")}
+    else:
+        nodes = {n["meta"]["name"]: n for n in model["network"]["nodes"]}
+        cost = {
+            name: nodes[name]["cost"]["value"]
+            for name in ("Reservoir 1", "Reservoir 2")
+        }
+    assert cost["Reservoir 1"] < cost["Reservoir 2"]
+    description = model["metadata"]["description"]
+    assert "second one is drawn down first" in description

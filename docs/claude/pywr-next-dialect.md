@@ -679,6 +679,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   the catchment filled a reservoir that cannot spill, so the catchment flow is below the demand). Tests in
   `tests/test_examples.py`: schema + editor validation have no diagnostics, nodes placed, v1 runs always, v2 runs when
   `PYWR_NEXT_PYTHON` is set, the window opens each example, the chooser (empty, cancel).
+  Review follow-up: a window opened from an example calls `model_config.has_changed()` so Save is enabled and closing asks whether to save (tested for both dialects; the tests failed without it); the two-reservoir descriptions now say the second reservoir is drawn down first (the first has the lower, more negative, storage cost and keeps its water), with a test comparing the description with the costs.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

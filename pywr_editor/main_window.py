@@ -247,6 +247,10 @@ class MainWindow(QMainWindow):
         self.addToolBar(self.toolbar)
         self.setup_toolbar()
         self.hide_unsupported_actions()
+        if model_file is None and template is not None:
+            # an example is not saved anywhere: enable "Save" and ask whether to save
+            # it when the window is closed
+            self.model_config.has_changed()
         # noinspection PyTypeChecker
         self.run_widget: RunWidget = self.toolbar.findChild(RunWidget)
 
