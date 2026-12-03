@@ -676,6 +676,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   same menu in the default order. The editor has no documentation site (pywr-editor.github.io/editor returns 404), so its
   entry points to the README. Tests in `tests/test_help_menu.py` (`openUrl` monkeypatched); main window, schematic and
   dialog test folders pass with the menu bar present.
+  Review follow-up: removed the unused `QApplication` and `help_links as module` imports from tests/test_help_menu.py.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

@@ -1,10 +1,8 @@
 import pytest
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication
 
 from pywr_editor import MainWindow
 from pywr_editor.dialogs import StartScreen
-from pywr_editor.utils import help_links as module
 from pywr_editor.utils.help_links import HELP_LINKS, build_help_menu, help_links
 from tests.utils import resolve_model_path
 
