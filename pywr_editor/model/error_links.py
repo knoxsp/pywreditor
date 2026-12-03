@@ -1,5 +1,9 @@
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pywr_editor.model import ModelConfig
 
 QUOTES = "'\"`"
 MIN_UNQUOTED_LENGTH = 4
@@ -30,8 +34,9 @@ ERROR_HINTS = (
     ErrorHint(
         r"not enough values to unpack|need more than \d value to unpack",
         "v1",
-        "An edge has the wrong number of items. An edge is [source, target], or "
-        "[source, target, source slot, target slot].",
+        "An edge may have the wrong number of items. An edge is [source, target], or "
+        "[source, target, source slot, target slot]; an edge of three items, such as "
+        "[source, target, slot], is not valid.",
     ),
     ErrorHint(
         r"extra_slots must be at least",
@@ -105,3 +110,82 @@ def error_hints(text: str, dialect: str | None) -> list[str]:
         if hint.dialect in (None, dialect)
         and re.search(hint.pattern, text, re.IGNORECASE)
     ]
+
+
+def model_components(model_config: "ModelConfig") -> list[tuple[str, str]]:
+    """
+    Lists the components of a model that an error can name and the editor can show:
+    the nodes and the global components (parameters, recorders and tables of a pywr
+    model, the lists of the network of a pywr-next model). Local parameters and
+    virtual nodes are returned by local_parameters() and virtual_nodes().
+    :param model_config: The model configuration.
+    :return: The (kind, name) pairs.
+    """
+    components = [("node", name) for name in model_config.nodes.names]
+    dialect = model_config.dialect
+    kinds = [k for k in dialect.component_kinds() if k.list_key is None]
+    keys = {k.key for k in kinds}
+    if "table" in keys:
+        components += [("table", n) for n in model_config.tables.names]
+    if "parameter" in keys:
+        components += [("parameter", n) for n in model_config.parameters.names]
+    if "recorder" in keys:
+        components += [("recorder", n) for n in model_config.recorders.names]
+    network = model_config.json.get("network", {})
+    for kind in dialect.component_kinds():
+        if kind.list_key is None:
+            continue
+        for component in network.get(kind.list_key) or []:
+            meta = component.get("meta") if isinstance(component, dict) else None
+            if isinstance(meta, dict) and isinstance(meta.get("name"), str):
+                components.append((kind.key, meta["name"]))
+    return components
+
+
+def local_parameters(model_config: "ModelConfig") -> list[tuple[str, str]]:
+    """
+    Lists the local parameters of the nodes of a pywr-next model. The name of a local
+    parameter is only unique within its node.
+    :param model_config: The model configuration.
+    :return: The (node name, parameter name) pairs. Empty for a pywr model.
+    """
+    if model_config.dialect.key != "next":
+        return []
+    pairs = []
+    for node in model_config.json.get("network", {}).get("nodes") or []:
+        meta = node.get("meta") if isinstance(node, dict) else None
+        if not isinstance(meta, dict) or not isinstance(meta.get("name"), str):
+            continue
+        for parameter in node.get("parameters") or []:
+            name = (parameter.get("meta") or {}).get("name")
+            if isinstance(name, str):
+                pairs.append((meta["name"], name))
+    return pairs
+
+
+def virtual_nodes(model_config: "ModelConfig") -> list[str]:
+    """
+    Lists the virtual nodes of a pywr-next model, which are not on the schematic.
+    :param model_config: The model configuration.
+    :return: The names. Empty for a pywr model.
+    """
+    if model_config.dialect.key != "next":
+        return []
+    return list(model_config.virtual_nodes.names)
+
+
+def find_local_parameters(
+    text: str, local: list[tuple[str, str]], nodes: list[str]
+) -> list[tuple[str, str]]:
+    """
+    Finds the local parameters that a run error names. A local parameter is only
+    returned if the error also names its node, as the same name can be used by the
+    local parameters of several nodes.
+    :param text: The error message.
+    :param local: The (node name, parameter name) pairs of the model.
+    :param nodes: The names of the nodes that the error names.
+    :return: The (node name, parameter name) pairs, in the order they first appear.
+    """
+    # the node name takes the place of the kind, so the same name in two nodes is two
+    # different components
+    return find_components(text, [(n, name) for n, name in local if n in nodes])

@@ -1257,15 +1257,18 @@ class Schematic(QGraphicsView):
             Qt.KeepAspectRatio,
         )
 
-    def select_node_by_name(self, node_name: str) -> None:
+    def select_node_by_name(self, node_name: str, centre: bool = False) -> None:
         """
         Marks a node as selected by identifying the node with its name.
         :param node_name: The node name
+        :param centre: Whether to scroll the view so the node is shown.
         :return: None
         """
         for node in self.items():
             if isinstance(node, SchematicNode) and node.name == node_name:
                 node.setSelected(True)
+                if centre:
+                    self.centerOn(node)
                 break
 
     @Slot()

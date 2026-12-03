@@ -20,7 +20,14 @@ from PySide6.QtWidgets import (
 
 from pywr_editor.dialogs import InspectorDialog
 from pywr_editor.model import PywrProgress, PywrWorker
-from pywr_editor.model.error_links import error_hints, find_components
+from pywr_editor.model.error_links import (
+    error_hints,
+    find_components,
+    find_local_parameters,
+    local_parameters,
+    model_components,
+    virtual_nodes,
+)
 from pywr_editor.style import Color, Theme, stylesheet_dict_to_str
 from pywr_editor.toolbar.small_button import ToolbarSmallButton
 from pywr_editor.utils import Logging
@@ -480,8 +487,16 @@ class RunWidget(QWidget):
             hint_label = QLabel("\n".join(hints))
             hint_label.setWordWrap(True)
             layout.addWidget(hint_label)
-        components = find_components(exception, self.model_components())
-        if components:
+        model_config = self.app.model_config
+        components = find_components(exception, model_components(model_config))
+        named_nodes = [name for kind, name in components if kind == "node"]
+        local = find_local_parameters(
+            exception, local_parameters(model_config), named_nodes
+        )
+        virtual = find_components(
+            exception, [("virtual node", n) for n in virtual_nodes(model_config)]
+        )
+        if components or local:
             links = QHBoxLayout()
             links.addWidget(QLabel("Go to:"))
             for kind, name in components:
@@ -495,21 +510,26 @@ class RunWidget(QWidget):
                     )
                 )
                 links.addWidget(button)
+            for node, name in local:
+                button = QPushButton(f"{name} (local parameter of {node})")
+                button.setToolTip(f"Show the local parameters of the node {node}")
+                # noinspection PyUnresolvedReferences
+                button.clicked.connect(
+                    lambda _checked=False, n=node: (
+                        dialog.accept(),
+                        self.app.show_local_parameters(n),
+                    )
+                )
+                links.addWidget(button)
             links.addStretch(1)
             layout.addLayout(links)
+        if virtual:
+            names = ", ".join(name for _, name in virtual)
+            note = QLabel(f"Also named, not shown on the schematic: {names} (virtual)")
+            note.setWordWrap(True)
+            layout.addWidget(note)
         layout.addWidget(buttons)
         return dialog
-
-    def model_components(self) -> list[tuple[str, str]]:
-        """
-        Returns the (kind, name) pairs of the components of the model that can be
-        shown in the editor.
-        :return: The pairs.
-        """
-        from pywr_editor.dialogs.search.search_model import SearchModel
-
-        items = SearchModel(self.app.model_config).model_data
-        return [(item["type"], item["name"]) for item in items]
 
     @Slot()
     def run_to_date_reached(self) -> None:
