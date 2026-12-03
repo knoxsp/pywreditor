@@ -321,6 +321,36 @@ def envelope(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(values.T, index=frame.index, columns=list(ENVELOPE_PERCENTILES))
 
 
+SUMMARY_PERIODS = {"month": "MS", "quarter": "QS", "year": "YS"}
+""" The calendar periods a series can be summarised over, with their pandas rule """
+SUMMARY_STATISTICS = ("mean", "sum", "min", "max", "median")
+""" The statistics a series can be summarised with """
+
+
+def summarise_periods(
+    frame: pd.DataFrame, period: str | None, statistic: str = "mean"
+) -> pd.DataFrame:
+    """
+    Summarises time series over calendar periods.
+    :param frame: The table of the series, indexed by date.
+    :param period: "month", "quarter" or "year". None returns the table unchanged.
+    :param statistic: One of SUMMARY_STATISTICS.
+    :return: A table with one row for each period (labelled with the first day of the
+    period) and the columns of the input. Missing values are ignored, and a period
+    where a series has no value at all is missing, also for the sum.
+    """
+    if period is None or frame.empty:
+        return frame
+    if period not in SUMMARY_PERIODS:
+        raise ValueError(f"Unknown period '{period}'")
+    if statistic not in SUMMARY_STATISTICS:
+        raise ValueError(f"Unknown statistic '{statistic}'")
+    grouped = frame.astype(float).resample(SUMMARY_PERIODS[period])
+    if statistic == "sum":
+        return grouped.sum(min_count=1)
+    return getattr(grouped, statistic)()
+
+
 def trace_statistics(frame: pd.DataFrame) -> pd.DataFrame:
     """
     Returns the minimum, mean and maximum of each trace, used to find the traces of
