@@ -1,7 +1,7 @@
 import copy
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Slot
+from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -19,8 +19,10 @@ from pywr_editor.dialects.next import python_code
 from pywr_editor.dialects.next.model import NamedComponents, humanise_type
 from pywr_editor.dialects.next.schema import FieldSpec, bundled_schema
 from pywr_editor.form import FieldConfig, Form, TextWidget, Validation
+from pywr_editor.dialogs.next_components.data_preview_panel import DataPreviewPanel
 from pywr_editor.dialogs.next_components.python_panel import PythonCodePanel
 from pywr_editor.form.schema_form import field_configs, introduced_issues
+from pywr_editor.model.data_preview import cached_preview
 from pywr_editor.widgets import PushIconButton
 
 if TYPE_CHECKING:
@@ -38,6 +40,8 @@ class NextComponentsDialog(QDialog):
     """ The schema definition of the components, such as "Parameter" """
     title: str = ""
     """ The window title, such as "Parameters" """
+    previews_data: bool = False
+    """ Whether the form shows a preview of the data file of the component """
 
     def __init__(
         self,
@@ -64,6 +68,12 @@ class NextComponentsDialog(QDialog):
         self.tag = None if self.single_type else self.schema.tag_key(self.definition)
         self.current: str | None = None
         self.form: Form | None = None
+        self.preview_panel: DataPreviewPanel | None = None
+        self.preview_timer = QTimer(self)
+        self.preview_timer.setSingleShot(True)
+        self.preview_timer.setInterval(300)
+        # noinspection PyUnresolvedReferences
+        self.preview_timer.timeout.connect(self.refresh_preview)
 
         # left: the list of components
         self.filter = QLineEdit()
@@ -231,6 +241,12 @@ class NextComponentsDialog(QDialog):
         self.show_component(name)
 
     def clear_form(self) -> None:
+        self.preview_timer.stop()
+        if self.preview_panel is not None:
+            self.form_container.removeWidget(self.preview_panel)
+            self.preview_panel.hide()
+            self.preview_panel.deleteLater()
+            self.preview_panel = None
         if self.form is not None:
             self.form_container.removeWidget(self.form)
             # the form stays visible until it is deleted
@@ -306,6 +322,65 @@ class NextComponentsDialog(QDialog):
         self.form.load_fields()
         self.save_button.setEnabled(False)
         self.form_container.addWidget(self.form)
+        if self.previews_data:
+            self.setup_preview()
+
+    def setup_preview(self) -> None:
+        """
+        Adds the preview of the data file below the form, and updates it when the
+        file or the options to read it change.
+        :return: None
+        """
+        self.preview_panel = DataPreviewPanel(self)
+        self.form_container.addWidget(self.preview_panel)
+        for field in self.form.fields.values():
+            signal = getattr(field.widget, "field_value_changed", None)
+            if signal is not None:
+                signal.connect(self.on_preview_input_changed)
+        self.refresh_preview()
+
+    @Slot()
+    def on_preview_input_changed(self, *_) -> None:
+        # wait for the user to stop typing before the file is read again
+        self.preview_timer.start()
+
+    def current_values(self) -> dict:
+        """
+        Reads the values in the form without validating it.
+        :return: The component as it is in the form, without the name and comment.
+        """
+        component_type = (
+            None
+            if self.single_type or self.current is None
+            else self.type_of(self.components.config(self.current))
+        )
+        values = {} if self.tag is None else {self.tag: component_type}
+        for name, field in self.form.fields.items():
+            if name in ("name", "comment"):
+                continue
+            try:
+                value = field.value()
+            except Exception:  # a field being edited may not have a value yet
+                continue
+            if value not in (None, "", [], {}):
+                values[name] = value
+        return values
+
+    @Slot()
+    def refresh_preview(self) -> None:
+        """
+        Reads the data file of the form and shows its start, and offers its columns.
+        :return: None
+        """
+        if self.preview_panel is None or self.form is None:
+            return
+        preview = cached_preview(
+            self.definition, self.current_values(), self.model.json_file
+        )
+        self.preview_panel.show_preview(preview)
+        field = self.form.find_field("time_col")
+        if field is not None and hasattr(field.widget, "set_names"):
+            field.widget.set_names(preview.suggestions if preview.ok else [])
 
     def check_name(self, name: str, label: str, value: str) -> Validation:
         """
@@ -481,6 +556,7 @@ class NextComponentsDialog(QDialog):
 class NextTablesDialog(NextComponentsDialog):
     definition = "DataTable"
     title = "Tables"
+    previews_data = True
 
     @staticmethod
     def components_of(model: "ModelConfig") -> NamedComponents:
@@ -490,6 +566,7 @@ class NextTablesDialog(NextComponentsDialog):
 class NextTimeSeriesDialog(NextComponentsDialog):
     definition = "TimeSeries"
     title = "Time series"
+    previews_data = True
 
     @staticmethod
     def components_of(model: "ModelConfig") -> NamedComponents:
@@ -558,7 +635,11 @@ class NextParametersDialog(NextComponentsDialog):
     def show_component(self, name: str | None) -> None:
         super().show_component(name)
         component = self.components.config(name) if name is not None else None
-        if self.form is None or component is None or self.type_of(component) != "Python":
+        if (
+            self.form is None
+            or component is None
+            or self.type_of(component) != "Python"
+        ):
             return
         self.panel = PythonCodePanel(self.model, self.form_values, self)
         self.panel.setObjectName("python_panel")

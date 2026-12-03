@@ -16,6 +16,7 @@ from pywr_editor.dialects.next.schema import FieldSpec, bundled_schema
 from pywr_editor.dialects.next.validation import component_name
 from pywr_editor.form.form_widget import FormWidget
 from pywr_editor.form.validation import Validation
+from pywr_editor.model.data_preview import columns_of
 
 if TYPE_CHECKING:
     from pywr_editor.form import FormField
@@ -40,6 +41,11 @@ PICKERS = {
 }
 """ The fields that name a component, with the network list of the components """
 
+COLUMN_CHOICES = {("Table", "column"): ("tables", "table")}
+""" The fields that name a column of a data file, with the network list of the
+component with the file and the field that names it. The column is picked from the
+columns that the file offers """
+
 
 def network_names(model_config: "ModelConfig | None", key: str) -> list[str]:
     """
@@ -60,9 +66,22 @@ def network_names(model_config: "ModelConfig | None", key: str) -> list[str]:
 class _FieldEditor:
     """The editor of one field of a metric."""
 
-    def __init__(self, spec: FieldSpec, value: Any, names: list[str]):
+    def __init__(
+        self, spec: FieldSpec, value: Any, names: list[str], choices: bool = False
+    ):
         self.spec = spec
-        if spec.kind == "enum":
+        if choices:
+            # a value that is typed or picked from the choices, such as the column of a
+            # table. The value is a name or JSON text (a list of names).
+            self.widget = QComboBox()
+            self.widget.setEditable(True)
+            self.widget.addItems([""] + names)
+            if value is not None:
+                self.widget.setCurrentText(
+                    value if isinstance(value, str) else json.dumps(value)
+                )
+            self.changed = self.widget.currentTextChanged
+        elif spec.kind == "enum":
             self.widget = QComboBox()
             if not spec.required:
                 self.widget.addItem("")
@@ -88,6 +107,24 @@ class _FieldEditor:
                 self.widget.setText(text)
             self.changed = self.widget.textChanged
         self.widget.setObjectName(f"metric_{spec.name}")
+
+    def set_choices(self, names: list[str]) -> None:
+        """
+        Replaces the choices of an editable list, keeping the text, without emitting a
+        change.
+        :param names: The choices.
+        :return: None
+        """
+        text = self.widget.currentText()
+        # the form listens to the line edit of the combo box too
+        widgets = [self.widget, self.widget.lineEdit()]
+        for widget in widgets:
+            widget.blockSignals(True)
+        self.widget.clear()
+        self.widget.addItems([""] + names)
+        self.widget.setCurrentText(text)
+        for widget in widgets:
+            widget.blockSignals(False)
 
     def text(self) -> str:
         if isinstance(self.widget, QComboBox):
@@ -234,13 +271,42 @@ class MetricWidget(FormWidget):
         for spec in self.schema.fields(self.definition, metric_type):
             key = PICKERS.get((metric_type, spec.name))
             names = network_names(self.model_config, key) if key else []
-            editor = _FieldEditor(spec, values.get(spec.name), names)
+            editor = _FieldEditor(
+                spec,
+                values.get(spec.name),
+                names,
+                choices=(metric_type, spec.name) in COLUMN_CHOICES,
+            )
             editor.changed.connect(lambda *_: self.value_changed.emit())
             self.editors[spec.name] = editor
             label = QLabel(spec.label)
             if spec.description:
                 label.setToolTip(spec.description)
             self.fields_layout.addRow(label, editor.widget)
+        self._offer_columns()
+
+    def _offer_columns(self) -> None:
+        """Offers the columns of the file of the table or time series the metric names,
+        and updates them when another one is picked."""
+        for (metric_type, column_field), (key, source) in COLUMN_CHOICES.items():
+            if metric_type != self.metric_type:
+                continue
+            column, picker = self.editors.get(column_field), self.editors.get(source)
+            if column is None or picker is None or self.model_config is None:
+                continue
+
+            def update(*_, column=column, picker=picker, key=key) -> None:
+                column.set_choices(
+                    columns_of(
+                        self.model_config.json,
+                        self.model_config.json_file,
+                        key,
+                        picker.text(),
+                    )
+                )
+
+            picker.changed.connect(update)
+            update()
 
     def get_value(self) -> dict | None:
         """

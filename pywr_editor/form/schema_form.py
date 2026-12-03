@@ -235,6 +235,28 @@ class NamePickerWidget(FormWidget):
         """
         return self.combo_box.currentText().strip() or None
 
+    def set_names(self, names: list[str]) -> None:
+        """
+        Replaces the names that are offered, keeping the text and without emitting a
+        change.
+        :param names: The names.
+        :return: None
+        """
+        text = self.combo_box.currentText()
+        # the form listens to the line edit of the combo box too
+        widgets = [self.combo_box, self.combo_box.lineEdit()]
+        for widget in widgets:
+            widget.blockSignals(True)
+        self.combo_box.clear()
+        self.combo_box.addItems([""] + names)
+        self.combo_box.setCurrentText(text)
+        for widget in widgets:
+            widget.blockSignals(False)
+
+
+COLUMN_FIELDS = ("time_col",)
+""" The string properties naming a column of a data file. The dialogs of the tables
+and time series offer the columns of the file (see dialogs/next_components) """
 
 NAME_PICKERS = {"metric_set": "metric_sets", "table": "tables"}
 """ The string properties naming another component, with the network list """
@@ -293,7 +315,9 @@ def schema_validation(spec: FieldSpec, model_config: "ModelConfig | None" = None
     return validate
 
 
-def _warning(spec: FieldSpec, value: Any, model_config: "ModelConfig | None") -> str | None:
+def _warning(
+    spec: FieldSpec, value: Any, model_config: "ModelConfig | None"
+) -> str | None:
     if model_config is None:
         return None
     if spec.name == "metric_set":
@@ -308,7 +332,9 @@ def _warning(spec: FieldSpec, value: Any, model_config: "ModelConfig | None") ->
         references = [("table", value)] if isinstance(value, str) else []
     elif spec.kind == "string" and spec.name in FILE_FIELDS:
         return missing_file_message(value, model_config.json_file)
-    elif spec.kind in ("ref", "json", "number_list") and isinstance(value, (dict, list)):
+    elif spec.kind in ("ref", "json", "number_list") and isinstance(
+        value, (dict, list)
+    ):
         references = value_references(value)
     else:
         return None
@@ -372,6 +398,9 @@ def field_config(
         config["field_args"] = {
             "names": network_names(model_config, NAME_PICKERS[spec.name])
         }
+    elif spec.kind == "string" and spec.name in COLUMN_FIELDS:
+        config["field_type"] = NamePickerWidget
+        config["field_args"] = {"names": []}
     elif spec.kind == "string":
         config["field_type"] = TextWidget
     elif spec.kind == "number_list":
