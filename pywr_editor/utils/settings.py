@@ -37,6 +37,7 @@ class Settings:
     solver_key = "run/solver"
     next_solver_key = "run/next_solver"
     output_dir_key = "run/output_dir"
+    run_scenarios_key = "run/scenarios"
     save_results_key = "run/save_results"
     default_solver = "glpk-edge"
     default_next_solver = "clp"
@@ -331,6 +332,29 @@ class Settings:
         if self.app_name is None:
             return
         self.instance.setValue(self.output_dir_key, folder)
+
+    @property
+    def run_scenarios(self) -> str:
+        """
+        The scenarios chosen for the runs of the model.
+        :return: A JSON object with the chosen indexes of each scenario that is
+        restricted. An empty string means every scenario.
+        """
+        return str(self.instance.value(self.run_scenarios_key, defaultValue=""))
+
+    def save_run_scenarios(self, selection: dict) -> None:
+        """
+        Saves the scenarios chosen for the runs of the model.
+        :param selection: The chosen indexes by scenario name. An empty dictionary
+        means every scenario.
+        :return: None.
+        """
+        if self.app_name is None:
+            return
+        if selection:
+            self.instance.setValue(self.run_scenarios_key, json.dumps(selection))
+        else:
+            self.instance.remove(self.run_scenarios_key)
 
     @property
     def are_results_saved(self) -> bool:

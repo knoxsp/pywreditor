@@ -276,6 +276,7 @@ def convert_run(
     completed: bool = True,
     solver: str | None = None,
     python: str | None = None,
+    scenario_selection: dict | None = None,
 ) -> bool:
     """
     Converts the results the editor asked the service to write to the folder format of
@@ -287,6 +288,8 @@ def convert_run(
     :param solver: The solver of the run, stored in the metadata.
     :param python: The Python interpreter of the pywr-next environment, which reads the
     Arrow stream of the service. Not needed if the run folder has the wide CSV.
+    :param scenario_selection: The scenarios the run was restricted to, by group name,
+    as the indexes that ran. Empty or None if the run used every scenario.
     :return: True if the results were converted, False if the run has no editor
     results.
     """
@@ -373,6 +376,7 @@ def convert_run(
                 "recorders": len(index_rows),
                 "skipped": {},
                 "summary": "mean over the run",
+                "scenario_selection": scenario_selection or {},
             },
             file,
             indent=2,

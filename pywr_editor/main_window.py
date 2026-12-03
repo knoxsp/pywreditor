@@ -847,6 +847,16 @@ class MainWindow(QMainWindow):
         )
         self.app_actions.add(
             Action(
+                key="run-scenarios",
+                name="Scenarios",
+                icon=":toolbar/edit-scenarios",
+                tooltip="Choose the scenarios of the next runs, without changing "
+                "the model file",
+                connection=self.open_run_scenarios_dialog,
+            )
+        )
+        self.app_actions.add(
+            Action(
                 key="run-inspector",
                 name="Inspector",
                 icon=":toolbar/run-inspector",
@@ -854,6 +864,46 @@ class MainWindow(QMainWindow):
                 + "active model run",
                 is_disabled=True,
             )
+        )
+
+    @Slot()
+    def open_run_scenarios_dialog(self) -> None:
+        """
+        Opens the dialog to choose the scenarios of the next runs.
+        :return: None
+        """
+        from pywr_editor.dialogs.run_scenarios.run_scenarios_dialog import (
+            RunScenariosDialog,
+        )
+
+        self.run_scenarios_dialog = RunScenariosDialog(self)
+        self.run_scenarios_dialog.show()
+
+    def update_run_scenarios_action(self) -> None:
+        """
+        Enables the button to choose the scenarios of the run when the model has some,
+        and shows the current choice in its tooltip.
+        :return: None
+        """
+        from pywr_editor.model.scenario_selection import (
+            available_scenarios,
+            describe,
+            load_selection,
+            prune,
+        )
+
+        action = self.app_actions.get("run-scenarios")
+        available = available_scenarios(self.model_config)
+        action.setEnabled(
+            bool(available) and not getattr(self, "is_model_running", False)
+        )
+        if not available:
+            action.setToolTip("The model has no scenarios to choose from")
+            return
+        selection = prune(load_selection(self.editor_settings.run_scenarios), available)
+        action.setToolTip(
+            "Choose the scenarios of the next runs, without changing the model "
+            f"file. Now: {describe(selection, available) if selection else 'all'}"
         )
 
     def setup_toolbar(self) -> None:
@@ -948,6 +998,10 @@ class MainWindow(QMainWindow):
             run_widget.setToolTip(
                 f"Running {dialect.label} models is not available yet"
             )
+
+        scenarios_panel = run.add_panel("Scenarios")
+        scenarios_panel.add_button(self.app_actions.get("run-scenarios"))
+        self.update_run_scenarios_action()
 
         results_panel = run.add_panel("Results")
         results_panel.add_button(self.app_actions.get("run-results"))
@@ -1324,6 +1378,7 @@ class MainWindow(QMainWindow):
         "python-paths": ["edit-python-paths"],
         "slots": ["edit-slots"],
         "orphaned-parameters": ["find-orphaned-parameters"],
+        "run": ["run-scenarios"],
         "run-results": ["run-results"],
         "run-inspector": ["run-inspector"],
         "convert-to-next": ["convert-model"],
@@ -1499,6 +1554,8 @@ class MainWindow(QMainWindow):
         # enable the "Save" button if there are changes
         save_button = self.app_actions.get("save-model")
         save_button.setEnabled(self.model_config.has_changes)
+        # the scenarios of the model may have changed
+        self.update_run_scenarios_action()
 
     @Slot(bool)
     def on_model_run(self, is_running: bool) -> None:
@@ -1526,6 +1583,9 @@ class MainWindow(QMainWindow):
 
         # handle the timestepper fields
         self.time_stepper.set_running(is_running)
+
+        # the scenarios of a run cannot change during the run
+        self.update_run_scenarios_action()
 
     @Slot()
     def on_save(self) -> None:

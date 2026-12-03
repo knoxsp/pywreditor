@@ -69,6 +69,7 @@ class NextRunWorker(QObject):
         results_dir: str | None = None,
         server_command: list[str] | None = None,
         connect_timeout: float = 90.0,
+        scenario_selection: dict | None = None,
     ):
         """
         Initialises the worker.
@@ -88,9 +89,13 @@ class NextRunWorker(QObject):
         empty list starts nothing: the service is started by the caller on the
         socket in socket_name. Optional, used by the tests.
         :param connect_timeout: How long to wait for the service, in seconds.
+        :param scenario_selection: The scenarios the run was restricted to (see
+        model/scenario_selection.py), recorded with the results. The model dictionary
+        already has them applied. Optional.
         """
         super().__init__()
         self.logger = Logging().logger(self.__class__.__name__)
+        self.scenario_selection = scenario_selection or {}
         self.model_dict = model_dict
         self.model_file = model_file
         self.python = python
@@ -579,6 +584,7 @@ class NextRunWorker(QObject):
                 completed=self.progress is not None and self.progress.is_finished,
                 solver=self.solver,
                 python=self.python,
+                scenario_selection=self.scenario_selection,
             )
             if self.output_dir.exists() and any(self.output_dir.iterdir()):
                 self.results_saved.emit(str(self.output_dir))

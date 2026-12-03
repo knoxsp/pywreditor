@@ -184,6 +184,7 @@ class PywrWorker(QObject):
         python_modules: list[str] | None = None,
         solver: str | None = None,
         results_dir: str | None = None,
+        scenario_selection: dict | None = None,
     ):
         """
         Initialises the worker to run the pywr model.
@@ -201,10 +202,14 @@ class PywrWorker(QObject):
         :param results_dir: The folder where the recorder results are saved, in a
         timestamped subfolder, when the run ends or is stopped. Results are not
         saved if None.
+        :param scenario_selection: The scenarios the run was restricted to (see
+        model/scenario_selection.py), recorded with the results. The model
+        dictionary already has them applied. Optional.
         """
         super().__init__()
         self.logger = Logging().logger(self.__class__.__name__)
         self.logger.debug("Init thread")
+        self.scenario_selection = scenario_selection or {}
         self.end_date = end_date
         self.run_to_date = run_to_date
         self.python_paths = python_paths or []
@@ -413,6 +418,7 @@ class PywrWorker(QObject):
                 model_file=self.model_file,
                 completed=self._last_index is not None
                 and current_timestep.index >= self._last_index,
+                scenario_selection=self.scenario_selection,
             )
             self.logger.debug(f"Results saved to {run_dir}")
             self.results_saved.emit(str(run_dir))

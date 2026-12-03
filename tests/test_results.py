@@ -77,6 +77,14 @@ class TestExport:
         assert isinstance(frame.index, pd.DatetimeIndex)
         assert set(run.summary["recorder"]) == {"flow", "deficit/total (ml)", "agg"}
 
+    def test_scenario_selection_is_recorded(self, tmp_path):
+        run = ResultsRun(export_results(make_model(), tmp_path))
+        assert run.metadata["scenario_selection"] == {}
+        run = ResultsRun(
+            export_results(make_model(), tmp_path, scenario_selection={"a": [0, 2]})
+        )
+        assert run.metadata["scenario_selection"] == {"a": [0, 2]}
+
     def test_two_runs_in_the_same_second_do_not_overwrite(self, tmp_path):
         from datetime import datetime
 
