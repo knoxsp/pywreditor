@@ -665,6 +665,33 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- (this commit) #127 bug report from the editor. New package `pywr_editor/bug_report/`: `report.py` (snapshot, redaction,
+  Markdown text, `issue_url`), `screenshot.py`, `dialog.py` (`BugReportDialog`), `last_error.py`; a bug button
+  (`widgets/bug_report_button.py`) next to About in the status bar, `MainWindow.open_bug_report`. Decisions: (1) the
+  repository is the single constant `BUG_REPORT_REPOSITORY = "knoxsp/pywreditor"` (the fork where the dialect work is
+  tracked; change it to `pywr-editor/editor` when the work is upstream); (2) the report has the environment, counts only
+  for the model structure (node and parameter types are counted by core type, anything else is "custom" so class names
+  of the user never appear; the solver is only named if it is a known one), the validation diagnostics grouped by message
+  with the quoted names, paths and numbers replaced (`sanitise_message`), and the last error: frames reduced to
+  `pywr_editor/...` or the package path (`<path>` otherwise), source lines dropped (they can be user code), messages
+  sanitised; `redact` then removes the user, host, home and current folders, the model path, folder and stem and every
+  component name of at least 3 characters (shorter ones would match ordinary words) from all the free text including the
+  description, which also loses file paths; (3) the screenshot hides the names by default: the text items of the schematic
+  are hidden during `grab()` and restored, and the docks and status bar are painted over; (4) confirming copies the
+  screenshot to the clipboard and opens the new-issue page with title and body, or, when the address would be over 7000
+  characters, copies the text and opens an empty form (the screenshot is then saved to the temporary folder and its path
+  is shown); `notify` and `open_url` are the only points that talk to the user or browser, so nothing is opened before the
+  button is clicked; (5) the last error is recorded by the uncaught exception hook and `RunWidget.on_model_error`;
+  temporary screenshots are in one folder that is removed by `QApplication.aboutToQuit` and `atexit`. Works with v1, v2
+  and no model (`BugReportDialog(None, None)`). The button is in the status bar, which stays enabled while a model runs
+  or editing is locked. Tests in `tests/test_bug_report.py` (distinctive names, user, host, home and paths asserted absent;
+  `QUrl.toString()` decodes the address, compare `toEncoded()`; a dialog with WA_DeleteOnClose must not be given to
+  `qtbot.addWidget`).
+
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.

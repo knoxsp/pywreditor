@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- **Report a bug from the editor.** A bug button in the status bar prepares a report with the environment, the structure of the model as counts, the validation problems and the last error, without names, values or paths, and an optional screenshot that hides names. The whole report is shown first. Confirming opens a new GitHub issue in the browser with the report filled in.
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything

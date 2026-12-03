@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pywr_editor.bug_report import record_error
 from pywr_editor.dialogs import InspectorDialog
 from pywr_editor.model import PywrProgress, PywrWorker
 from pywr_editor.style import Color, Theme, stylesheet_dict_to_str
@@ -437,6 +438,8 @@ class RunWidget(QWidget):
         :return: None
         """
         self.reset_progress()
+        # kept for the bug report, which cleans it before showing it
+        record_error(exception)
 
         # a resizable dialog is used instead of a QMessageBox, which cannot be resized
         dialog = QDialog(self.app)

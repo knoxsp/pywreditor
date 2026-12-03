@@ -5,6 +5,7 @@ from argparse import ArgumentParser, BooleanOptionalAction
 from PySide6.QtGui import QIcon, Qt
 from PySide6.QtWidgets import QApplication
 
+from pywr_editor.bug_report import cleanup_temp_files
 from pywr_editor.dialogs import StartScreen
 from pywr_editor.style import Theme
 from pywr_editor.utils import ExceptionHandler, Logging, Settings, browse_files
@@ -48,6 +49,7 @@ def app() -> None:
     options = argument_parser.parse_args()
     ExceptionHandler()
     editor = QApplication(sys.argv)
+    editor.aboutToQuit.connect(cleanup_temp_files)
     editor.setWindowIcon(QIcon(":logos/small"))
     # do not inherit the desktop palette: the stylesheets need a known theme.
     # The theme is applied before any widget is created as stylesheets are built
