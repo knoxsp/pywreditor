@@ -671,7 +671,6 @@ own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested
 branch adds an entry here, so these entries conflict at "Next entries" when more than one PR is
 merged: resolve by keeping all entries. Order: easy first (#151, #157, #136, #129, #132, #161),
 then medium. Decided by the user 2026-12-03: do not wait for review before opening the PRs.
-  Review follow-up: Copilot noted that an omitted `extra_slots` skipped the MultiSplitLink factor check; pywr defaults it to 1, so the check now uses 1 and the message says it is the default. Test added.
 
 - (this commit) #151 v1 consistency checks, and the editor wrote the invalid edge itself.
   Validation (`model/validation.py`): an edge with a length other than 2 or 4 is an error
@@ -694,6 +693,7 @@ then medium. Decided by the user 2026-12-03: do not wait for review before openi
   asserted the 3-item form. The fixtures `model_dialog_slots.json` and
   `model_dialog_multi_split_link.json` contain 3-item edges on purpose (they now produce the new
   errors; no test asserts they are error free).
+  Review follow-up: Copilot noted that an omitted `extra_slots` skipped the MultiSplitLink factor check; pywr defaults it to 1, so the check now uses 1 and the message says it is the default. Test added.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
