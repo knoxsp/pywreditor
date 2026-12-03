@@ -668,6 +668,21 @@ the decisions or facts that are not obvious from the diff.
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
+- (this commit) #149 keep the bundled pywr v2 schema current. (1) `validation.unknown_types()`: a node, virtual
+  node, parameter, table, time series or output whose type is not in the bundled schema gets one warning ("not in
+  the schema of pywr-next X bundled with the editor, so its settings are not checked") instead of the confusing
+  `'Input' was expected` schema errors, which are dropped for that component; other errors of the model remain.
+  Opening and round trip were already fine (the model opens, the schematic draws a generic shape, the node dialog
+  shows the unknown settings as JSON); tests now pin it (`ModelConfig` -> `clean_json` == file, and save). (2)
+  `utils/pywr_version.py`: `compare_versions` (PEP 440 pre-releases), `pywr_next_versions()` (the editor's Python
+  if it is pywr-next, and the managed environments) and `schema_version_notice()`, shown in the validation
+  dialog note (`NextDialect.validation_note`) for a version newer or older than the schema. The handshake of the
+  runner service carries no pywr version, and the run always uses the environment pinned to the schema version,
+  so the notice cannot come from a run. (3) The routine: `docs/updating-the-pywr-next-schema.md`,
+  `dialects/next/coverage.py` (`python -m pywr_editor.dialects.next.coverage` lists node types missing from
+  `NODE_GROUPS`, `node_roles` and the shapes) and `tests/dialects/test_schema_coverage.py`, which fails until a
+  new type is handled or added to `KNOWN_GAPS` (now Placeholder, and Abstraction's role). Not done: types nested in
+  metrics or inside other components are not checked for being unknown.
 
 ## 10. Rules for every commit
 

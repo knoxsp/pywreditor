@@ -23,7 +23,10 @@ ICONS = {
 NODE_GROUPS = (
     ("Core", ("Input", "Link", "Output")),
     ("Storage", ("Storage", "Reservoir", "PiecewiseStorage")),
-    ("River", ("Catchment", "River", "RiverGauge", "RiverSplitWithGauge", "Abstraction")),
+    (
+        "River",
+        ("Catchment", "River", "RiverGauge", "RiverSplitWithGauge", "Abstraction"),
+    ),
     ("Other", ("LossLink", "PiecewiseLink", "Delay", "WaterTreatmentWorks", "Turbine")),
 )
 """ The groups of node types in the node library, in order. A type that is not here
@@ -206,7 +209,9 @@ class NextDialect(ModelDialect):
         where = "inline"
         if isinstance(network, str):
             where = network
-            path = os.path.join(os.path.dirname(os.path.abspath(model.json_file)), network)
+            path = os.path.join(
+                os.path.dirname(os.path.abspath(model.json_file)), network
+            )
             try:
                 with open(path) as file:
                     network = json_module.load(file)
@@ -379,11 +384,15 @@ class NextDialect(ModelDialect):
         :return: The text.
         """
         from pywr_editor.dialects.next.validation import schema_info
+        from pywr_editor.utils.pywr_version import schema_version_notice
 
-        return (
-            "The structure is checked against the schema of pywr "
-            f"{schema_info()['pywr_version']} and by the editor."
+        version = schema_info()["pywr_version"]
+        note = (
+            f"The structure is checked against the schema of pywr {version} and by "
+            "the editor."
         )
+        mismatch = schema_version_notice(version)
+        return f"{note} Note: {mismatch}." if mismatch else note
 
     def component_kinds(self) -> list[ComponentKind]:
         """
