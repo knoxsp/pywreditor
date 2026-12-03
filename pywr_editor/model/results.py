@@ -321,6 +321,48 @@ def envelope(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(values.T, index=frame.index, columns=list(ENVELOPE_PERCENTILES))
 
 
+@dataclass
+class Comparison:
+    """The traces of two runs, aligned on their common dates."""
+
+    first: pd.DataFrame
+    """ The traces of the first run that are also in the second one, on the common
+    dates """
+    second: pd.DataFrame
+    """ The same traces of the second run, on the same dates """
+    only_first: list[str]
+    """ The labels of the traces that are only in the first run """
+    only_second: list[str]
+    """ The labels of the traces that are only in the second run """
+
+    @property
+    def difference(self) -> pd.DataFrame:
+        """The second run minus the first one, for the traces of both."""
+        return self.second - self.first
+
+    @property
+    def common_labels(self) -> list[str]:
+        return list(self.first.columns)
+
+
+def compare_runs(first: pd.DataFrame, second: pd.DataFrame) -> Comparison:
+    """
+    Aligns the traces of two runs. Only the dates in both runs are kept, and only the
+    traces (columns) in both runs are paired.
+    :param first: The traces of the first run, with a column for each trace label.
+    :param second: The traces of the second run.
+    :return: The comparison. The traces in one run only are listed by label.
+    """
+    labels = [c for c in first.columns if c in set(second.columns)]
+    dates = first.index.intersection(second.index)
+    return Comparison(
+        first=first.loc[dates, labels],
+        second=second.loc[dates, labels],
+        only_first=[c for c in first.columns if c not in set(second.columns)],
+        only_second=[c for c in second.columns if c not in set(first.columns)],
+    )
+
+
 def trace_statistics(frame: pd.DataFrame) -> pd.DataFrame:
     """
     Returns the minimum, mean and maximum of each trace, used to find the traces of

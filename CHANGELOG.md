@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- **Results viewer: compare two runs.** A second run can be drawn next to the first on the dates both have, or as the difference between them. Traces in one run only are listed.
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything

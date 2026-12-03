@@ -17,13 +17,13 @@ from pywr_editor.model.results import (
 )
 
 
-def make_model(scenario_size: int = 3, steps: int = 5):
+def make_model(scenario_size: int = 3, steps: int = 5, end: str = "2020-01-05"):
     model = Model.load(
         {
             "metadata": {"title": "t", "minimum_version": "0"},
             "timestepper": {
                 "start": "2020-01-01",
-                "end": "2020-01-05",
+                "end": end,
                 "timestep": 1,
             },
             "scenarios": [{"name": "s", "size": scenario_size}],
