@@ -591,6 +591,17 @@ class SchematicNode(AbstractSchematicItem, QGraphicsItemGroup):
             )
         )
 
+        if not self.model_node.is_virtual:
+            dependencies_action = context_menu.addAction(
+                qta.icon("msc.references", color=icon_color), "Show dependencies..."
+            )
+            # noinspection PyUnresolvedReferences
+            dependencies_action.triggered.connect(
+                lambda *args, name=self.name: self.view.app.show_dependencies(
+                    "node", name
+                )
+            )
+
         # connect/disconnect edges - skip virtual nodes and hidden nodes
         if not self.model_node.is_virtual and self.isVisible():
             context_menu.addSeparator()

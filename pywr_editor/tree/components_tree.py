@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 
+from pywr_editor.model.dependencies import used_by
 from pywr_editor.model import Constants, ModelConfig
 from pywr_editor.style import Color, Theme, stylesheet_dict_to_str
 from pywr_editor.utils import maybe_delete_component
@@ -561,6 +562,7 @@ class ComponentsTree(QTreeWidget):
             edit_action.triggered.connect(
                 lambda *args, name=table_name: self.on_delete_table(name)
             )
+            self.add_dependencies_action(context_menu, "table", table_name)
 
             context_menu.exec(self.mapToGlobal(pos))
         elif isinstance(item, TreeWidgetParameterName):
@@ -585,6 +587,7 @@ class ComponentsTree(QTreeWidget):
                     parameter_name
                 )
             )
+            self.add_dependencies_action(context_menu, "parameter", parameter_name)
             context_menu.exec(self.mapToGlobal(pos))
         elif isinstance(item, TreeWidgetComponent):
             context_menu = ContextualMenu()
@@ -606,6 +609,7 @@ class ComponentsTree(QTreeWidget):
                 metric_action.triggered.connect(
                     lambda *args, name=item.name: self.on_add_to_metric_set(name)
                 )
+            self.add_dependencies_action(context_menu, item.kind, item.name)
             context_menu.exec(self.mapToGlobal(pos))
         elif isinstance(item, TreeWidgetRecorderName):
             recoder_name = item.name
@@ -625,8 +629,26 @@ class ComponentsTree(QTreeWidget):
             edit_action.triggered.connect(
                 lambda *args, name=recoder_name: self.on_delete_recorder(recoder_name)
             )
+            self.add_dependencies_action(context_menu, "recorder", recoder_name)
 
             context_menu.exec(self.mapToGlobal(pos))
+
+    def add_dependencies_action(self, menu, kind: str, name: str) -> None:
+        """
+        Adds the action to show the dependencies of a component to a menu.
+        :param menu: The menu.
+        :param kind: The component kind.
+        :param name: The component name.
+        :return: None
+        """
+        action = menu.addAction(
+            qta.icon("msc.references", color=Color("gray", 500).qcolor),
+            "Show dependencies...",
+        )
+        # noinspection PyUnresolvedReferences
+        action.triggered.connect(
+            lambda *args, k=kind, n=name: self.parent.show_dependencies(k, n)
+        )
 
     def on_add_to_metric_set(self, parameter_name: str) -> None:
         """
@@ -682,7 +704,12 @@ class ComponentsTree(QTreeWidget):
         total_components = self.model_config.tables.is_used(table_name)
 
         # ask before deleting
-        if maybe_delete_component(table_name, total_components, self):
+        if maybe_delete_component(
+            table_name,
+            total_components,
+            self,
+            used_by=used_by(self.model_config, "table", table_name),
+        ):
             # delete the table from the model configuration
             self.model_config.tables.delete(table_name)
             # update tree and status bar
@@ -709,7 +736,12 @@ class ComponentsTree(QTreeWidget):
         total_components = self.model_config.parameters.is_used(parameter_name)
 
         # ask before deleting
-        if maybe_delete_component(parameter_name, total_components, self):
+        if maybe_delete_component(
+            parameter_name,
+            total_components,
+            self,
+            used_by=used_by(self.model_config, "parameter", parameter_name),
+        ):
             # delete the parameter from the model configuration
             self.model_config.parameters.delete(parameter_name)
             # update tree and status bar
@@ -736,7 +768,12 @@ class ComponentsTree(QTreeWidget):
         total_components = self.model_config.recorders.is_used(recorder_name)
 
         # ask before deleting
-        if maybe_delete_component(recorder_name, total_components, self):
+        if maybe_delete_component(
+            recorder_name,
+            total_components,
+            self,
+            used_by=used_by(self.model_config, "recorder", recorder_name),
+        ):
             # delete the recorder from the model configuration
             self.model_config.recorders.delete(recorder_name)
             # update tree and status bar
