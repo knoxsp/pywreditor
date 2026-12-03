@@ -26,7 +26,9 @@ def test_humanise_error():
 
 
 def test_default_file(tmp_path):
-    assert conversion.default_file(tmp_path / "model.json") == tmp_path / "model_next.json"
+    assert (
+        conversion.default_file(tmp_path / "model.json") == tmp_path / "model_next.json"
+    )
     assert conversion.default_file(None) is None
 
 
@@ -146,7 +148,11 @@ def test_the_editor_data_goes_to_the_new_model(tmp_path, v1_file, monkeypatch):
 
     converted = {
         "metadata": {"title": "t"},
-        "time": {"start": "2000-01-01", "end": "2000-01-02", "timestep": {"type": "Days", "days": 1}},
+        "time": {
+            "start": "2000-01-01",
+            "end": "2000-01-02",
+            "timestep": {"type": "Days", "days": 1},
+        },
         "network": {
             "nodes": [
                 {"type": "Link", "meta": {"name": n, "position": {"schematic": [1, 2]}}}
@@ -166,7 +172,9 @@ def test_the_editor_data_goes_to_the_new_model(tmp_path, v1_file, monkeypatch):
     result = conversion.convert_model("python", model.json)
     editor = result.model["pywr_editor"]
     assert editor["shapes"] == [{"type": "text", "text": "Hello"}]
-    first = next(n for n in result.model["network"]["nodes"] if n["meta"]["name"] == name)
+    first = next(
+        n for n in result.model["network"]["nodes"] if n["meta"]["name"] == name
+    )
     assert first["meta"]["tags"]["editor:node_color"] == "red"
 
     target = tmp_path / "out" / "model_next.json"
@@ -174,7 +182,9 @@ def test_the_editor_data_goes_to_the_new_model(tmp_path, v1_file, monkeypatch):
     conversion.save_converted_model(result.model, target)
     saved = json.loads(target.read_text())
     assert "pywr_editor" not in saved
-    sidecar = json.loads((target.parent / ".pywr-editor" / "model_next.json.json").read_text())
+    sidecar = json.loads(
+        (target.parent / ".pywr-editor" / "model_next.json.json").read_text()
+    )
     assert sidecar["shapes"] == [{"type": "text", "text": "Hello"}]
     reloaded = ModelConfig(str(target))
     assert reloaded.dialect.key == "next"
@@ -212,8 +222,15 @@ def make_result() -> conversion.ConversionResult:
     return conversion.ConversionResult(
         model={
             "metadata": {"title": "t"},
-            "time": {"start": "2000-01-01", "end": "2000-01-02", "timestep": {"type": "Days", "days": 1}},
-            "network": {"nodes": [{"type": "Link", "meta": {"name": "a"}}], "edges": []},
+            "time": {
+                "start": "2000-01-01",
+                "end": "2000-01-02",
+                "timestep": {"type": "Days", "days": 1},
+            },
+            "network": {
+                "nodes": [{"type": "Link", "meta": {"name": "a"}}],
+                "edges": [],
+            },
         },
         errors=[
             conversion.ConversionError("parameter", "p", "table", "Missing attribute"),
@@ -294,3 +311,359 @@ def test_the_button_is_for_v1_models_only(qtbot, v1_file, tmp_path):
     assert not window.app_actions.get("convert-model").isEnabled()
     window.model_config.reset_change_flag()
     window.close()
+
+
+class Completed:
+    def __init__(self, returncode=0, stdout="", stderr="", model=None, errors=None):
+        self.returncode = returncode
+        self.stderr = stderr
+        self.stdout = stdout or "\n" + json.dumps(
+            {"model": model or {"network": {"nodes": []}}, "errors": errors or []}
+        )
+
+
+ROW = {"component": "Parameter", "name": "p", "attribute": None, "error": "Missing"}
+
+
+class TestResolved:
+    ERRORS = [
+        conversion.ConversionError("parameter", "p", None, "Unrecognised type"),
+        conversion.ConversionError("parameter", "q", "table", "Missing attribute"),
+        conversion.ConversionError("node", "n", None, "Unrecognised type"),
+        conversion.ConversionError("table", "t", None, "Unrecognised type"),
+        conversion.ConversionError("edge", "e", None, "Unrecognised type"),
+        conversion.ConversionError("scenarios", None, None, "Unrecognised type"),
+    ]
+
+    @staticmethod
+    def model(**lists) -> dict:
+        return {
+            "network": {
+                key: [{"meta": {"name": n}} for n in names]
+                for key, names in lists.items()
+            }
+        }
+
+    def test_a_component_the_script_added_is_resolved(self):
+        model = self.model(parameters=["p"], nodes=["n"], tables=["t"])
+        remaining, resolved = conversion.unresolved(self.ERRORS, model)
+        assert [e.name for e in resolved] == ["p", "n", "t"]
+        # an attribute error, an edge and the scenarios cannot be resolved by name
+        assert [e.component for e in remaining] == ["parameter", "edge", "scenarios"]
+
+    def test_a_virtual_node_resolves_a_node_and_an_output_a_recorder(self):
+        errors = [
+            conversion.ConversionError("node", "v", None, "x"),
+            conversion.ConversionError("recorder", "r", None, "x"),
+        ]
+        model = self.model(virtual_nodes=["v"], outputs=["r"])
+        assert conversion.unresolved(errors, model) == ([], errors)
+
+    def test_nothing_is_resolved_when_the_model_lacks_them(self):
+        remaining, resolved = conversion.unresolved(self.ERRORS, {})
+        assert remaining == self.ERRORS and resolved == []
+
+    def test_a_name_of_another_kind_does_not_resolve(self):
+        remaining, _ = conversion.unresolved(
+            [conversion.ConversionError("parameter", "p", None, "x")],
+            self.model(nodes=["p"]),
+        )
+        assert len(remaining) == 1
+
+
+class TestScript:
+    def test_without_a_script_nothing_changes(self, monkeypatch, v1_file):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append((command, kwargs))
+            return Completed(errors=[ROW])
+
+        monkeypatch.setattr(conversion.subprocess, "run", run)
+        result = conversion.convert_model("python", ModelConfig(str(v1_file)).json)
+        command, kwargs = calls[0]
+        assert command == ["python", "-c", conversion.CONVERT_PROGRAM]
+        assert kwargs["cwd"] is None
+        assert result.script is None and result.resolved == []
+        assert [e.name for e in result.errors] == ["p"]
+
+    def test_the_script_runs_in_the_model_folder(self, monkeypatch, v1_file, tmp_path):
+        script = tmp_path / "adjust.py"
+        script.write_text("def adjust(model, errors):\n    pass\n")
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append((command, kwargs))
+            return Completed(
+                model={"network": {"parameters": [{"meta": {"name": "p"}}]}},
+                errors=[ROW, {**ROW, "name": "other"}],
+            )
+
+        monkeypatch.setattr(conversion.subprocess, "run", run)
+        result = conversion.convert_model(
+            "python",
+            ModelConfig(str(v1_file)).json,
+            script=script,
+            cwd=v1_file.parent,
+        )
+        command, kwargs = calls[0]
+        assert command[-1] == str(script.resolve())
+        assert kwargs["cwd"] == str(v1_file.parent)
+        assert result.script == str(script)
+        assert [e.name for e in result.resolved] == ["p"]
+        assert [e.name for e in result.errors] == ["other"]
+
+    def test_a_missing_script_stops_before_the_conversion(self, monkeypatch, v1_file):
+        monkeypatch.setattr(
+            conversion.subprocess,
+            "run",
+            lambda *a, **k: pytest.fail("the conversion ran"),
+        )
+        with pytest.raises(conversion.ConversionScriptError, match="does not exist"):
+            conversion.convert_model(
+                "python", ModelConfig(str(v1_file)).json, script="/nowhere/a.py"
+            )
+
+    def test_a_failing_script_aborts_with_its_traceback(
+        self, monkeypatch, v1_file, tmp_path
+    ):
+        script = tmp_path / "adjust.py"
+        script.write_text("")
+        trace = (
+            'Traceback (most recent call last):\n  File "adjust.py"\nValueError: bad'
+        )
+        monkeypatch.setattr(
+            conversion.subprocess,
+            "run",
+            lambda *a, **k: Completed(
+                returncode=conversion.SCRIPT_FAILED, stderr=trace
+            ),
+        )
+        with pytest.raises(conversion.ConversionScriptError) as caught:
+            conversion.convert_model(
+                "python", ModelConfig(str(v1_file)).json, script=script
+            )
+        message = str(caught.value)
+        assert "adjust.py failed" in message and "ValueError: bad" in message
+        assert isinstance(caught.value, RuntimeError)
+
+    def test_another_failure_with_a_script_is_not_blamed_on_it(
+        self, monkeypatch, v1_file, tmp_path
+    ):
+        script = tmp_path / "adjust.py"
+        script.write_text("")
+        monkeypatch.setattr(
+            conversion.subprocess,
+            "run",
+            lambda *a, **k: Completed(returncode=1, stderr="No module named pywr"),
+        )
+        with pytest.raises(RuntimeError, match="No module named") as caught:
+            conversion.convert_model(
+                "python", ModelConfig(str(v1_file)).json, script=script
+            )
+        assert not isinstance(caught.value, conversion.ConversionScriptError)
+
+    def test_the_program_and_the_exit_code_agree(self):
+        assert f"sys.exit({conversion.SCRIPT_FAILED})" in conversion.CONVERT_PROGRAM
+
+
+def write(tmp_path, text: str) -> Path:
+    script = tmp_path / "adjust.py"
+    script.write_text(text)
+    return script
+
+
+@REAL
+class TestRealScript:
+    @staticmethod
+    def v1(extra: dict | None = None) -> dict:
+        model = json.loads(json.dumps(ModelConfig(str(V1_MODEL)).json))
+        model["parameters"]["mystery"] = {"type": "someunknownparametertype"}
+        model["parameters"].update(extra or {})
+        return model
+
+    def convert(self, script=None):
+        return conversion.convert_model(
+            os.environ["PYWR_NEXT_PYTHON"], self.v1(), script=script
+        )
+
+    def test_without_a_script_the_parameter_is_not_converted(self):
+        result = self.convert()
+        assert "mystery" in [e.name for e in result.errors]
+        assert result.resolved == []
+
+    def test_a_script_adds_what_was_not_converted(self, tmp_path):
+        script = write(
+            tmp_path,
+            "def adjust(model, errors):\n"
+            "    names = [e['name'] for e in errors if e['component'] == 'Parameter']\n"
+            "    assert 'mystery' in names\n"
+            "    model['network']['parameters'].append(\n"
+            "        {'meta': {'name': 'mystery'}, 'type': 'Constant',\n"
+            "         'value': {'type': 'Literal', 'value': 1.0}}\n"
+            "    )\n",
+        )
+        result = self.convert(script)
+        assert "mystery" in [e.name for e in result.resolved]
+        assert "mystery" not in [e.name for e in result.errors]
+        # the other components that did not convert are still reported
+        assert result.errors
+        names = [p["meta"]["name"] for p in result.model["network"]["parameters"]]
+        assert "mystery" in names
+
+    def test_a_script_can_return_the_model(self, tmp_path):
+        script = write(
+            tmp_path,
+            "def adjust(model, errors):\n"
+            "    model = dict(model)\n"
+            "    model['metadata'] = {**model['metadata'], 'title': 'Adjusted'}\n"
+            "    return model\n",
+        )
+        assert self.convert(script).model["metadata"]["title"] == "Adjusted"
+
+    def test_a_failing_script_shows_its_traceback(self, tmp_path):
+        script = write(tmp_path, "def adjust(model, errors):\n    return 1 / 0\n")
+        with pytest.raises(conversion.ConversionScriptError) as caught:
+            self.convert(script)
+        assert "ZeroDivisionError" in str(caught.value)
+        assert "adjust.py" in str(caught.value)
+
+    def test_a_script_without_the_function_is_refused(self, tmp_path):
+        script = write(tmp_path, "x = 1\n")
+        with pytest.raises(conversion.ConversionScriptError, match="adjust"):
+            self.convert(script)
+
+    def test_a_script_returning_something_else_is_refused(self, tmp_path):
+        script = write(tmp_path, "def adjust(model, errors):\n    return [1]\n")
+        with pytest.raises(
+            conversion.ConversionScriptError, match="dictionary or None"
+        ):
+            self.convert(script)
+
+    def test_a_script_that_prints_does_not_break_the_conversion(self, tmp_path):
+        script = write(
+            tmp_path, "print('hello')\ndef adjust(model, errors):\n    print('x')\n"
+        )
+        assert self.convert(script).model["network"]["nodes"]
+
+    def test_the_script_runs_in_the_folder_given_and_finds_its_modules(self, tmp_path):
+        (tmp_path / "helper.py").write_text("TITLE = 'From the helper'\n")
+        (tmp_path / "data.txt").write_text("Read from the folder")
+        script = write(
+            tmp_path,
+            "import helper\n"
+            "def adjust(model, errors):\n"
+            "    model['metadata']['title'] = helper.TITLE + ': ' + open('data.txt').read()\n",
+        )
+        result = conversion.convert_model(
+            os.environ["PYWR_NEXT_PYTHON"], self.v1(), script=script, cwd=tmp_path
+        )
+        assert (
+            result.model["metadata"]["title"] == "From the helper: Read from the folder"
+        )
+
+
+def convert_window(qtbot, v1_file, monkeypatch, result_or_error):
+    from pywr_editor.dialogs.convert import convert_dialog
+
+    window = MainWindow(str(v1_file))
+    window.hide()
+    seen = []
+
+    class Environment:
+        python = "python"
+
+    monkeypatch.setattr(
+        "pywr_editor.dialogs.environments.install_dialog.ensure_pywr_next",
+        lambda *a, **k: Environment(),
+    )
+
+    def convert(python, model, **kwargs):
+        seen.append(kwargs)
+        if isinstance(result_or_error, Exception):
+            raise result_or_error
+        return result_or_error
+
+    monkeypatch.setattr(convert_dialog.conversion, "convert_model", convert)
+    return window, convert_dialog, seen
+
+
+class TestDialogScript:
+    def test_the_dialog_reports_what_the_script_resolved(self, qtbot, v1_file):
+        result = make_result()
+        result.script = "/x/adjust.py"
+        result.resolved = [conversion.ConversionError("parameter", "z", None, "x")]
+        dialog = ConvertDialog(result, ModelConfig(str(v1_file)))
+        qtbot.addWidget(dialog)
+        text = dialog.errors_label.text()
+        assert "The script adjust.py ran" in text
+        assert "1 of the 3 components" in text
+        assert "2 components still not converted" in text
+        assert dialog.table.rowCount() == 2
+        assert dialog.script_path.text() == "/x/adjust.py"
+
+    def test_everything_converted_by_the_script(self, qtbot, v1_file):
+        result = make_result()
+        result.script = "/x/adjust.py"
+        result.resolved, result.errors = result.errors, []
+        dialog = ConvertDialog(result, ModelConfig(str(v1_file)))
+        qtbot.addWidget(dialog)
+        assert "2 of the 2" in dialog.errors_label.text()
+        assert not dialog.table.isVisibleTo(dialog)
+
+    def test_without_a_script_the_label_is_unchanged(self, qtbot, v1_file):
+        dialog = ConvertDialog(make_result(), ModelConfig(str(v1_file)))
+        qtbot.addWidget(dialog)
+        assert "2 components could not be converted" in dialog.errors_label.text()
+        assert dialog.script_path.text() == ""
+
+    def test_convert_to_next_passes_the_script_and_remembers_it(
+        self, qtbot, v1_file, monkeypatch
+    ):
+        window, module, seen = convert_window(
+            qtbot, v1_file, monkeypatch, make_result()
+        )
+        dialog = module.convert_to_next(window, script="/x/adjust.py")
+        qtbot.addWidget(dialog)
+        assert seen[0]["script"] == "/x/adjust.py"
+        assert seen[0]["cwd"] == v1_file.parent
+        assert window.editor_settings.conversion_script == "/x/adjust.py"
+        # the saved script is used the next time
+        module.convert_to_next(window).close()
+        assert seen[1]["script"] == "/x/adjust.py"
+        # an empty path means no script, and forgets the saved one
+        module.convert_to_next(window, script="").close()
+        assert seen[2]["script"] is None
+        assert window.editor_settings.conversion_script == ""
+        dialog.close()
+        window.model_config.reset_change_flag()
+        window.close()
+
+    def test_a_failing_script_shows_the_traceback_and_converts_nothing(
+        self, qtbot, v1_file, monkeypatch
+    ):
+        error = conversion.ConversionScriptError(
+            "The script a.py failed:\nValueError: x"
+        )
+        window, module, seen = convert_window(qtbot, v1_file, monkeypatch, error)
+        assert module.convert_to_next(window, script="/x/a.py") is None
+        box = window.conversion_error_box
+        assert "script that adjusts the model failed" in box.text()
+        assert "ValueError: x" in box.detailedText()
+        # the failed script is not remembered
+        assert window.editor_settings.conversion_script == ""
+        box.close()
+        window.model_config.reset_change_flag()
+        window.close()
+
+    def test_convert_again_replaces_the_dialog(self, qtbot, v1_file, monkeypatch):
+        window, module, seen = convert_window(
+            qtbot, v1_file, monkeypatch, make_result()
+        )
+        first = module.convert_to_next(window)
+        first.script_path.setText("/x/adjust.py")
+        first.convert_again()
+        assert seen[-1]["script"] == "/x/adjust.py"
+        assert not first.isVisible()
+        window.model_config.reset_change_flag()
+        window.close()
