@@ -70,6 +70,9 @@ class ModelConfig(QObject):
         self.json = dict()
         self.changed_ = False
         self.load_error = None
+        self.load_adjustments: list[str] = []
+        """ What was added or rewritten in memory when a pywr v1 model was opened, in
+        words. Nothing is written to the file until the model is saved """
         self.sidecar_error: str | None = None
         """ The reason why the file with the editor data cannot be read """
         self.file_signature: tuple[int, int, str] | None = None
@@ -299,10 +302,14 @@ class ModelConfig(QObject):
         Checks for missing keys in the dictionary.
         :return: None
         """
+        self.load_adjustments = []
+        added = []
+
         # check for missing keys with array as value
         for key in ["nodes", "edges", "includes", "scenarios"]:
             if key not in self.json:
                 self.json[key] = []
+                added.append(key)
 
         # check for missing keys with dictionary as value
         for key in [
@@ -316,6 +323,15 @@ class ModelConfig(QObject):
             if key not in self.json:
                 self.json[key] = {}
                 self.has_changed()
+                # the editor data is not part of the model for the user
+                if key != Constants.EDITOR_CONFIG_KEY.value:
+                    added.append(key)
+        if added:
+            self.load_adjustments.append(
+                "Added the empty section"
+                + ("s" if len(added) > 1 else "")
+                + f" {', '.join(added)}"
+            )
 
         if (
             Constants.SHAPES_KEY.value
@@ -337,11 +353,22 @@ class ModelConfig(QObject):
             "title": "Untitled",
             "description": "Missing description",
         }
+        defaulted = []
         for key, value in default_metadata.items():
             if key not in self.json["metadata"] or not isinstance(
                 self.json["metadata"][key], str
             ):
                 self.json["metadata"][key] = value
+                defaulted.append(f'{key} to "{value}"')
+        if defaulted:
+            self.load_adjustments.append(
+                f"Set the metadata {', '.join(defaulted)}, as the model has no "
+                "valid value"
+            )
+
+        # a new model is built by the editor: there is no file to compare with
+        if not self.json_file:
+            self.load_adjustments = []
 
     def migrate_legacy_positions(self) -> None:
         """
@@ -353,6 +380,7 @@ class ModelConfig(QObject):
         """
         legacy_key = Constants.LEGACY_POSITION_KEY.value
         key = Constants.POSITION_KEY.value
+        moved = 0
         for node in self.json.get("nodes", []):
             position = node.get("position") if isinstance(node, dict) else None
             if not isinstance(position, dict) or legacy_key not in position:
@@ -361,6 +389,12 @@ class ModelConfig(QObject):
             if isinstance(legacy_value, (list, tuple)) and len(legacy_value) == 2:
                 position[key] = legacy_value
             self.has_changed()
+            moved += 1
+        if moved:
+            self.load_adjustments.append(
+                f"Moved the schematic position of {moved} node"
+                f"{'s' if moved > 1 else ''} from the key {legacy_key} to {key}"
+            )
 
     def is_valid(self) -> bool:
         """

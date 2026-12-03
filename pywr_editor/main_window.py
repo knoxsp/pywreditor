@@ -55,6 +55,7 @@ from pywr_editor.toolbar import (
 )
 from pywr_editor.toolbar.run_controls.timestepper import TimeStepperWidget
 from pywr_editor.tree import ComponentsPanel, ComponentsTree
+from pywr_editor.widgets.load_adjustments_button import LoadAdjustmentsButton
 from pywr_editor.utils import (
     Action,
     Actions,
@@ -1045,6 +1046,10 @@ class MainWindow(QMainWindow):
                 + f"({self.model_config.dialect.label} model) with "
                 + f"{self.model_config.nodes.count} nodes and "
                 + f"{self.model_config.edges.count} edges"
+            )
+        if self.model_config.load_adjustments:
+            self.statusBar().addPermanentWidget(
+                LoadAdjustmentsButton(self.model_config.load_adjustments)
             )
         self.statusBar().addPermanentWidget(AboutButton())
 

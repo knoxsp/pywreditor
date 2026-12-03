@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- A pywr v1 model that is adjusted in memory when it is opened (missing sections added, metadata defaults, schematic
+positions moved from `editor_position`) shows "Adjusted on opening" in the status bar. It lists what changed and
+says that the file is not changed until the model is saved
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
