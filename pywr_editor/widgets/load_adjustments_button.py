@@ -12,6 +12,7 @@ class LoadAdjustmentsButton(QPushButton):
         """
         super().__init__(parent)
         self.adjustments = adjustments
+        self.saved = False
 
         self.setText(f"Adjusted on opening ({len(adjustments)})")
         self.setFlat(True)
@@ -20,12 +21,27 @@ class LoadAdjustmentsButton(QPushButton):
         # noinspection PyUnresolvedReferences
         self.clicked.connect(self.show_message)
 
+    def mark_saved(self) -> None:
+        """
+        Tells that the adjustments were written to the file, so the file has changed.
+        :return: None
+        """
+        self.saved = True
+        self.setText(f"Adjusted on opening ({len(self.adjustments)}, saved)")
+        self.setToolTip(self.message())
+
     def message(self) -> str:
         """
         Returns the text that lists the adjustments.
         :return: The text.
         """
         lines = "\n".join(f"- {adjustment}" for adjustment in self.adjustments)
+        if self.saved:
+            return (
+                "The model was adjusted in memory when it was opened, and the "
+                "adjustments were written to the file when it was saved:\n\n"
+                f"{lines}"
+            )
         return (
             "The model was adjusted in memory when it was opened:\n\n"
             f"{lines}\n\n"

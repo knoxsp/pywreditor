@@ -99,6 +99,27 @@ class TestLoadAdjustments:
             "to schematic"
         ]
 
+    @pytest.mark.parametrize("invalid", [None, [1], "x", [1, 2, 3]])
+    def test_an_invalid_legacy_position_is_removed_not_moved(self, load, invalid):
+        model = full_model()
+        model["nodes"][0]["position"] = {"editor_position": invalid}
+        config, _ = load(model)
+        assert config.load_adjustments == [
+            "Removed the invalid key editor_position of 1 node"
+        ]
+        assert "editor_position" not in config.json["nodes"][0]["position"]
+
+    def test_valid_and_invalid_legacy_positions_are_counted_apart(self, load):
+        model = full_model()
+        model["nodes"][0]["position"] = {"editor_position": [1, 2]}
+        model["nodes"][1]["position"] = {"editor_position": None}
+        config, _ = load(model)
+        assert config.load_adjustments == [
+            "Moved the schematic position of 1 node from the key editor_position "
+            "to schematic",
+            "Removed the invalid key editor_position of 1 node",
+        ]
+
     def test_all_adjustments_are_reported_in_order(self, load):
         model = full_model()
         del model["recorders"]

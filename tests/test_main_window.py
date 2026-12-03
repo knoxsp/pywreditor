@@ -124,3 +124,19 @@ class TestLoadAdjustmentsButton:
         window.model_config.reset_change_flag()
         window.close()
         assert file.read_text() == text
+
+    def test_the_notice_says_the_file_was_changed_after_a_save(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        file = tmp_path / "model.json"
+        file.write_text(json.dumps({"nodes": [], "edges": []}))
+        window = MainWindow(str(file))
+        button = self.button(window)
+        assert button.saved is False
+        window.save_model()
+        assert button.saved is True
+        assert button.text().endswith("saved)")
+        assert "have not" not in button.toolTip()
+        assert "not been changed" not in button.message()
+        assert "written to the file when it was saved" in button.message()
+        window.close()

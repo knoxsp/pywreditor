@@ -381,6 +381,7 @@ class ModelConfig(QObject):
         legacy_key = Constants.LEGACY_POSITION_KEY.value
         key = Constants.POSITION_KEY.value
         moved = 0
+        removed = 0
         for node in self.json.get("nodes", []):
             position = node.get("position") if isinstance(node, dict) else None
             if not isinstance(position, dict) or legacy_key not in position:
@@ -388,12 +389,20 @@ class ModelConfig(QObject):
             legacy_value = position.pop(legacy_key)
             if isinstance(legacy_value, (list, tuple)) and len(legacy_value) == 2:
                 position[key] = legacy_value
+                moved += 1
+            else:
+                # an invalid value is discarded, it is not a position that was moved
+                removed += 1
             self.has_changed()
-            moved += 1
         if moved:
             self.load_adjustments.append(
                 f"Moved the schematic position of {moved} node"
                 f"{'s' if moved > 1 else ''} from the key {legacy_key} to {key}"
+            )
+        if removed:
+            self.load_adjustments.append(
+                f"Removed the invalid key {legacy_key} of {removed} node"
+                f"{'s' if removed > 1 else ''}"
             )
 
     def is_valid(self) -> bool:

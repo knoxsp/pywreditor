@@ -693,6 +693,7 @@ attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in PR 
   without the change) and `TestLoadAdjustmentsButton` in `tests/test_main_window.py`. A window
   test that closes a model with the change flag set blocks on the Save prompt: reset the flag
   first.
+  Review follow-up: Copilot noted two inaccuracies: the status bar notice kept saying the file was unchanged after a save (it now reads "saved" and its text says the adjustments were written; `LoadAdjustmentsButton.mark_saved`, called from `on_save`), and an invalid legacy `editor_position` that was discarded was counted as moved (it is now reported as removed). Tests added.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

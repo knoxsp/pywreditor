@@ -1048,9 +1048,10 @@ class MainWindow(QMainWindow):
                 + f"{self.model_config.edges.count} edges"
             )
         if self.model_config.load_adjustments:
-            self.statusBar().addPermanentWidget(
-                LoadAdjustmentsButton(self.model_config.load_adjustments)
+            self.load_adjustments_button = LoadAdjustmentsButton(
+                self.model_config.load_adjustments
             )
+            self.statusBar().addPermanentWidget(self.load_adjustments_button)
         self.statusBar().addPermanentWidget(AboutButton())
 
     def setup_jump_list(self) -> JumpList:
@@ -1545,6 +1546,10 @@ class MainWindow(QMainWindow):
         self.components_tree.reload()
         self.app_actions.get("save-model").setDisabled(True)
         self.model_config.reset_change_flag()
+        # the adjustments are now in the file
+        button = getattr(self, "load_adjustments_button", None)
+        if button is not None:
+            button.mark_saved()
 
     def find_orphaned_parameters(self) -> None:
         """
