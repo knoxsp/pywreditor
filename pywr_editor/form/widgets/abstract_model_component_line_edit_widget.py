@@ -1,3 +1,4 @@
+import copy
 from typing import TYPE_CHECKING, Any, Literal
 
 from PySide6.QtCore import Slot
@@ -6,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit
 
 from pywr_editor.form import FormWidget, ModelComponentPickerDialog, Validation
 from pywr_editor.model import ParameterConfig, RecorderConfig
+from pywr_editor.model.promote import unique_parameter_name
 from pywr_editor.utils import Logging, ModelComponentTooltip, get_signal_sender
 from pywr_editor.widgets import ParameterIcon, PushIconButton, RecorderIcon
 
@@ -125,11 +127,24 @@ class AbstractModelComponentLineEditWidget(FormWidget):
         # noinspection PyUnresolvedReferences
         self.clear_button.clicked.connect(self.reset)
 
+        # a parameter defined in place can be moved to the model parameters
+        self.pending_name: str | None = None
+        """ The name of the parameter that is created when the form is saved """
+        self.promote_button = PushIconButton(icon="msc.arrow-up", label="Make reusable")
+        self.promote_button.setToolTip(
+            "Move this definition to a new model parameter, which can then be used "
+            "by other components. The parameter is created when the form is saved"
+        )
+        # noinspection PyUnresolvedReferences
+        self.promote_button.clicked.connect(self.promote)
+        self.promote_button.setVisible(False)
+
         # main layout
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.line_edit)
         layout.addWidget(self.select_button)
+        layout.addWidget(self.promote_button)
         layout.addWidget(self.clear_button)
 
         self.form.register_after_render_action(self.register_actions)
@@ -184,6 +199,57 @@ class AbstractModelComponentLineEditWidget(FormWidget):
             self.line_edit.setToolTip("")
 
         self.field.set_warning(self.warning_message)
+        self.promote_button.setVisible(
+            self.is_parameter
+            and self.is_anonymous_component is True
+            and self.component_obj.key is not None
+        )
+
+    @Slot()
+    def promote(self) -> None:
+        """
+        Turns the parameter defined in place into a model parameter with a unique name.
+        The definition is not changed, with the definitions nested in it. The model
+        parameter is created when the form is saved, see commit_pending().
+        :return: None
+        """
+        if not self.is_parameter or self.is_anonymous_component is not True:
+            return
+        owner = self.form.find_field("name")
+        owner_name = owner.value() if owner is not None else None
+        label = self.form.get_label(self.name)
+        base = f"{owner_name} {label}" if owner_name else label
+        name = unique_parameter_name(
+            self.model_config,
+            base,
+            reserved=[owner_name] if isinstance(owner_name, str) else [],
+        )
+        self.logger.debug(f"Promoting the parameter to the model parameter {name}")
+        self.pending_name = name
+        self.component_obj = ParameterConfig(
+            props=copy.deepcopy(self.component_obj.props), name=name
+        )
+        self.on_update_component()
+
+    def commit_pending(self) -> str | None:
+        """
+        Creates the model parameter of a promoted definition. This is called when the
+        form is saved. Nothing is created if the field was changed since.
+        :return: The name of the new parameter, or None if there is none.
+        """
+        name = self.pending_name
+        self.pending_name = None
+        if (
+            name is None
+            or self.component_obj is None
+            or self.component_obj.name != name
+            or self._exist_method(name)
+        ):
+            return None
+        self.model_config.parameters.update(
+            name, copy.deepcopy(self.component_obj.props)
+        )
+        return name
 
     def sanitise_value(
         self, value: str | dict | int | float
@@ -287,8 +353,11 @@ class AbstractModelComponentLineEditWidget(FormWidget):
                 return self.component_obj.props["value"]
             else:
                 return self.component_obj.props
-        # check that the model component exists
-        elif self._exist_method(self.component_obj.name):
+        # check that the model component exists, or is created when the form is saved
+        elif (
+            self._exist_method(self.component_obj.name)
+            or self.component_obj.name == self.pending_name
+        ):
             return self.component_obj.name
 
         return None
@@ -323,6 +392,7 @@ class AbstractModelComponentLineEditWidget(FormWidget):
         self.line_edit.setText("Not set")
         self.line_edit.setToolTip("")
         self.component_obj = None
+        self.pending_name = None
         self.warning_message = ""
 
         # remove the icon

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- **Make a nested parameter reusable.** A parameter defined in place in a pywr v1 form can be moved to a new model parameter with a unique name, which is created when the form is saved.
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
