@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- Validation of pywr v1 models reports an edge that does not have two items (the nodes) or four (the nodes and
+their slots), and a `RiverSplit`, `RiverSplitWithGauge` or `MultiSplitLink` with fewer than two factors or, for a
+`MultiSplitLink`, a number of factors that is not `extra_slots` plus one. pywr cannot load these models
+
+### Fixed
+
+- Setting only the source slot of an edge wrote an edge with three items, which pywr v1 cannot load. Both slots
+are written now, with null for the one that is not set. Models that already have such edges are reported by the
+validation
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything

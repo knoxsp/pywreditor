@@ -225,3 +225,156 @@ def test_release_solver_ignores_failures():
 
     release_solver(None)
     release_solver(ReadOnlyModel())
+
+
+def split_model(node: dict, outputs: int = 2) -> dict:
+    """A model with an Input, a split node and one Output for each slot."""
+    names = [f"Out{i}" for i in range(outputs)]
+    nodes = [
+        {"name": "Input", "type": "Input", "max_flow": 5},
+        {"name": "Split", **node},
+    ] + [{"name": name, "type": "Output", "max_flow": 5, "cost": -10} for name in names]
+    edges = [["Input", "Split"]] + [
+        ["Split", name, f"s{i}", None] for i, name in enumerate(names)
+    ]
+    return base_model(nodes=nodes, edges=edges)
+
+
+class TestEdgeLength:
+    # a model with an edge of fewer than two items is refused when it is loaded
+    @pytest.mark.parametrize(
+        "edge", [["Input", "Output", "x"], ["Input", "Output", None, None, "x"]]
+    )
+    def test_edges_with_the_wrong_number_of_items_are_errors(self, make_config, edge):
+        model = base_model()
+        model["edges"] = [edge]
+        errors = messages(validate_all(make_config(model)), "error")
+        assert any("An edge has two items" in e for e in errors)
+        assert any(f"The edge has {len(edge)} item" in e for e in errors)
+
+    def test_diagnostic_points_to_the_edge(self, make_config):
+        model = base_model()
+        model["edges"] = [["Input", "Output"], ["Input", "Output", "x"]]
+        found = [
+            d
+            for d in validate_all(make_config(model))
+            if "An edge has two" in d.message
+        ]
+        assert [d.path for d in found] == [("edges", 1)]
+
+    @pytest.mark.parametrize(
+        "edge", [["Input", "Output"], ["Input", "Output", None, None]]
+    )
+    def test_two_and_four_item_edges_are_valid(self, make_config, edge):
+        model = base_model()
+        model["edges"] = [edge]
+        assert not any(
+            "An edge has two" in m for m in messages(validate_all(make_config(model)))
+        )
+
+
+class TestSplitNodes:
+    @pytest.mark.parametrize("node_type", ["RiverSplit", "RiverSplitWithGauge"])
+    @pytest.mark.parametrize("factors", [[], [1.0]])
+    def test_fewer_than_two_factors_is_an_error(self, make_config, node_type, factors):
+        node = {"type": node_type, "factors": factors, "slot_names": ["s0"]}
+        if node_type == "RiverSplitWithGauge":
+            node.update({"mrf": 1, "cost": 0})
+        errors = messages(validate_all(make_config(split_model(node, 1))), "error")
+        found = [e for e in errors if "A split needs at least two factors" in e]
+        assert len(found) == 1
+        assert f'"Split" has {len(factors)} factor' in found[0]
+
+    def test_multi_split_link_with_one_factor(self, make_config):
+        node = {
+            "type": "MultiSplitLink",
+            "nsteps": 1,
+            "extra_slots": 0,
+            "factors": [1.0],
+            "slot_names": ["s0"],
+        }
+        errors = messages(validate_all(make_config(split_model(node, 1))), "error")
+        assert any("A split needs at least two factors" in e for e in errors)
+
+    def test_multi_split_link_factors_must_match_extra_slots(self, make_config):
+        node = {
+            "type": "MultiSplitLink",
+            "nsteps": 1,
+            "extra_slots": 2,
+            "factors": [0.5, 0.5],
+            "slot_names": ["s0", "s1", "s2"],
+        }
+        errors = messages(validate_all(make_config(split_model(node, 3))), "error")
+        assert any(
+            "extra_slots is 2" in e and "extra_slots + 1 (3)" in e for e in errors
+        )
+
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {"type": "RiverSplit", "factors": [0.5, 0.5], "slot_names": ["s0", "s1"]},
+            {
+                "type": "MultiSplitLink",
+                "nsteps": 1,
+                "extra_slots": 1,
+                "factors": [0.5, 0.5],
+                "slot_names": ["s0", "s1"],
+            },
+            # factors defined with parameters or missing are not checked
+            {
+                "type": "RiverSplit",
+                "factors": ["a", "b", "c"],
+                "slot_names": ["s0", "s1", "s2"],
+            },
+            {"type": "RiverSplitWithGauge", "mrf": 1, "cost": 0, "slot_names": []},
+        ],
+    )
+    def test_valid_splits_have_no_new_message(self, make_config, node):
+        outputs = len(node.get("slot_names", [])) or 1
+        model = split_model(node, outputs)
+        found = messages(validate_all(make_config(model)))
+        assert not any("factor" in m for m in found), found
+
+    def test_node_type_is_not_case_sensitive(self, make_config):
+        node = {"type": "riversplitnode", "factors": [1.0], "slot_names": ["s0"]}
+        errors = messages(validate_all(make_config(split_model(node, 1))), "error")
+        assert any("A split needs at least two factors" in e for e in errors)
+
+
+class TestRulesMatchThePywrEngine:
+    """The engine refuses the models that the checks report as errors."""
+
+    @staticmethod
+    def load(model: dict) -> None:
+        pywr_model = pytest.importorskip("pywr.model")
+        pywr_model.Model.load(json.loads(json.dumps(model))).run()
+
+    @pytest.mark.parametrize(
+        "edge",
+        [["Input"], ["Input", "Output", "x"], ["Input", "Output", None, None, "x"]],
+    )
+    def test_engine_refuses_bad_edge_lengths(self, edge):
+        model = base_model()
+        model["edges"] = [edge]
+        with pytest.raises((ValueError, IndexError)):
+            self.load(model)
+
+    def test_engine_refuses_one_factor(self):
+        node = {"type": "RiverSplit", "factors": [1.0], "slot_names": ["s0"]}
+        with pytest.raises(ValueError, match="extra_slots"):
+            self.load(split_model(node, 1))
+
+    def test_engine_refuses_mismatched_multi_split_factors(self):
+        node = {
+            "type": "MultiSplitLink",
+            "nsteps": 1,
+            "extra_slots": 2,
+            "factors": [0.5, 0.5],
+            "slot_names": ["s0", "s1", "s2"],
+        }
+        with pytest.raises(ValueError, match="factors"):
+            self.load(split_model(node, 3))
+
+    def test_engine_accepts_the_valid_cases(self):
+        node = {"type": "RiverSplit", "factors": [0.5, 0.5], "slot_names": ["s0", "s1"]}
+        self.load(split_model(node, 2))

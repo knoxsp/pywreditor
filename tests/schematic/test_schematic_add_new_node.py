@@ -124,7 +124,7 @@ class TestAddNodes:
         assert undo_command.node_config.props == node_dict
 
         # connect new edge
-        new_edge = ["Reservoir", new_new_node_name, 0]
+        new_edge = ["Reservoir", new_new_node_name, 0, None]
         model_config.edges.add(*new_edge)
         schematic.scene.addItem(
             Edge(

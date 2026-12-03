@@ -643,7 +643,7 @@ the decisions or facts that are not obvious from the diff.
   `editor_config`. The next successful save writes a new sidecar and drops the inline block.
   Inline data WITHOUT the marker (older editors) is unchanged: the sidecar still wins. Tests:
   `TestInlineDataNewerThanSidecar` in `tests/model/test_sidecar.py`.
-- (this commit) #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
+- bb4e8f8 #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
   sidecar write fails, `write_sidecar` cannot remove the old sidecar, and `inline_editor_data`
   returned the model without a block, so the old sidecar brought the removed data back on load.
   Decision: `inline_editor_data(model, data, sidecar_exists)` writes a block with only the
@@ -654,7 +654,7 @@ the decisions or facts that are not obvious from the diff.
   fix) and `test_no_block_is_written_without_data_or_sidecar`. Comments on #71-#80 and the push
   of 770ea09 were done at the user's request on 2026-11-18; this commit is not pushed yet.
 
-- (this commit) Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
+- 0b0a73d Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
   dialects, pywr-next features, dev-build note), new `screenshots/main_window.png`, and CHANGELOG.md with a
   `2.1.1-dialect-dev.7 - 2026-11-23` section that covers the pywr-next work; the old "Unreleased" section is kept
   under it as "Also in 2.1.1-dialect-dev.7" (geographic view, sidecar etc.). Decisions: (1) tag name continues the
@@ -664,6 +664,35 @@ the decisions or facts that are not obvious from the diff.
   `QT_QPA_FONTDIR=C:/Windows/Fonts` (without it Qt on Windows draws boxes for text); pywr-next positions are
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
+
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
+own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push. Every
+branch adds an entry here, so these entries conflict at "Next entries" when more than one PR is
+merged: resolve by keeping all entries. Order: easy first (#151, #157, #136, #129, #132, #161),
+then medium. Decided by the user 2026-12-03: do not wait for review before opening the PRs.
+
+- (this commit) #151 v1 consistency checks, and the editor wrote the invalid edge itself.
+  Validation (`model/validation.py`): an edge with a length other than 2 or 4 is an error
+  (`pywr` does `slot_from, slot_to = edge_data[2:]`, so 3 or 5 items fail with "need more than 1
+  value to unpack"; one item is already refused when the model loads); `RiverSplit`,
+  `RiverSplitWithGauge` and `MultiSplitLink` with a `factors` list of fewer than two items are
+  errors (engine: "extra_slots must be at least 1."); a `MultiSplitLink` whose number of factors is
+  not `extra_slots + 1` is an error (engine: "factors must have a length equal to extra_slots",
+  which is misleading: 2 factors with `extra_slots` 1 is valid). Factors that are missing or not a
+  list are not checked (`RiverSplitWithGauge` without `factors` raises KeyError in the engine, but
+  the form calls them optional: left alone). Found while doing it: `Edges.add`, `Edges.set_slot`
+  and `EdgeRecord.to_v1` wrote `[source, target, source_slot]` when only the source slot was set,
+  which pywr 1.31.1 cannot load. All three now write four items (null for the missing slot) and
+  two items when no slot is set; reading a 3-item edge (older models) is unchanged and
+  `set_slot` rewrites it as four items. Existing models with 3-item edges are now reported as
+  errors and are NOT rewritten on load (that belongs to the normalisation prompt, #157). Tests:
+  `TestEdgeLength`, `TestSplitNodes`, `TestRulesMatchThePywrEngine` (real engine, skipped without
+  pywr v1) in `tests/model/test_validation.py` and `TestEdgesAreLoadableByPywr` in
+  `tests/model/test_edges.py`; 7 existing edge tests and one schematic test changed because they
+  asserted the 3-item form. The fixtures `model_dialog_slots.json` and
+  `model_dialog_multi_split_link.json` contain 3-item edges on purpose (they now produce the new
+  errors; no test asserts they are error free).
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
