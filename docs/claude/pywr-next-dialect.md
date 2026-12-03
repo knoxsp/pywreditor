@@ -161,6 +161,16 @@ environment's Python in subprocesses; the editor never imports pywr-next.
   thread does stop it, also mid-run (the earlier belief that the GIL prevents this was
   wrong).
 
+- Edge slots (probed 2026-12-03 with `ModelSchema.build`): no node accepts a `to_slot`. A `from_slot` is refused by
+  every node type except Reservoir and RiverSplitWithGauge (Abstraction could not be probed). Reservoir: `Storage`
+  always; `River` when `outflow_node_type` is `LinkNode` (the default) and spill or compensation feeds it;
+  `Spill` / `Compensation` when that part has `connect_to_outflow: false`. RiverSplitWithGauge: `River`; a split
+  with a `slot_name` is addressed only by `{"type": "User", "name"}` (its `Split` position is refused), a split
+  without one only by `{"type": "Split", "position"}`.
+- Counts (probed): an Aggregated virtual node needs `factors` = nodes - 1 for `Proportion`, = nodes for `Ratio` and
+  `Coefficients`; a `ConstantScenario` needs as many `values` as its group has scenarios (build error otherwise). A
+  metric set that no output saves builds without complaint.
+
 ## 6. How to test
 
 - Always `QT_QPA_PLATFORM=offscreen` (otherwise GUI tests take over the desktop).
@@ -668,6 +678,18 @@ the decisions or facts that are not obvious from the diff.
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
+- (this commit) #150 further consistency checks for pywr v2 models. New `dialects/next/consistency.py` (no Qt),
+  called from `validate_network()`; every finding is a warning with a path and a component, so the validation
+  dialog leads to it, and none marks the model invalid. Rules: (1) an edge slot the node does not offer
+  (`check_edge_slots`); (2) a metric set no output saves; (3) an Aggregated virtual node whose relationship has the
+  wrong number of factors, and a `ConstantScenario` whose literal `values` differ from its group size (network and
+  local parameters); (4) the scenario domain problems of `scenarios.validate_domain` (labels, subset, size).
+  Decisions: each rule was probed against the real pywr 2.0.0rc1 (`Model build`) before coding, not taken from the
+  upstream source, which is an older revision (the upstream Reservoir has a different spill model). Verified facts
+  are in section 5. Node types whose slots could not be probed (Abstraction, which does not build alone) are not
+  checked, so no false positive. A test runs the rules over every pywr-next test model that builds and expects no
+  warning (it found the converted v1 RiverSplitWithGauge example, which rc1 refuses, as a real case). Not done:
+  the Coefficients relationship also needs exactly two nodes (unprobed edge cases), table-based `values`.
 
 ## 10. Rules for every commit
 

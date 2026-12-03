@@ -6,6 +6,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from pywr_editor.dialects.next.consistency import validate_consistency
 from pywr_editor.model.connection_rules import (
     Endpoint,
     find_edge_issues,
@@ -175,6 +176,7 @@ def validate_network(model: dict) -> list[Diagnostic]:
             )
     diagnostics += validate_connections(model)
     diagnostics += validate_references(model)
+    diagnostics += validate_consistency(model)
     return diagnostics
 
 
