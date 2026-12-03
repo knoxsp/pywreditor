@@ -665,6 +665,18 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- (this commit) #161 Help menu. New `utils/help_links.py`: `HELP_LINKS` (pywr v1 docs, pywr v2 docs, the editor README),
+  `help_links(current)` puts the page of the open model's dialect first, `build_help_menu(parent, current)` builds the
+  menu, entries open the page with `QDesktopServices.openUrl`. The main window gets its first menu bar (`add_menu_bar`,
+  only a Help menu, `window.help_menu`); the start screen (no model open) has a "Documentation" button that pops up the
+  same menu in the default order. The editor has no documentation site (pywr-editor.github.io/editor returns 404), so its
+  entry points to the README. Tests in `tests/test_help_menu.py` (`openUrl` monkeypatched); main window, schematic and
+  dialog test folders pass with the menu bar present.
+
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
