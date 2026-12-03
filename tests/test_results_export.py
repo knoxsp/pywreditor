@@ -116,6 +116,24 @@ class TestSaveFromTheDialog:
         assert "no ticked traces" in messages[0]
         assert not (tmp_path / "x.csv").exists()
 
+    def test_an_empty_time_range_is_not_reported_as_no_ticked_trace(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        dialog = self.dialog(qtbot, tmp_path)
+        assert dialog.ticked_traces()
+        calls = self.choose(monkeypatch, tmp_path / "x.csv")
+        messages = []
+        monkeypatch.setattr(
+            QMessageBox, "information", lambda *a, **k: messages.append(a[2])
+        )
+        # a range before the first date
+        dialog.plot.setXRange(seconds("1990-01-01"), seconds("1990-02-01"), padding=0)
+        dialog.on_save_data()
+        assert calls == []
+        assert "no ticked traces" not in messages[0]
+        assert "time range" in messages[0]
+        assert not (tmp_path / "x.csv").exists()
+
     def test_the_image_is_the_plot_on_screen(self, qtbot, tmp_path, monkeypatch):
         dialog = self.dialog(qtbot, tmp_path)
         target = tmp_path / "plot.png"

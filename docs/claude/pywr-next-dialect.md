@@ -677,6 +677,7 @@ One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of
   shows a message; write errors show a warning. Merge note: the exceedance branch (#129) plots probabilities on x, so
   once both are merged `plotted_data` must not apply the x range in exceedance mode (save whole traces there).
   Tests in `tests/test_results_export.py` (the file dialog is monkeypatched).
+  Review follow-up: Save data distinguishes an empty selection (no ticked traces) from a time range with no rows (asks the user to zoom out); test added in tests/test_results_export.py.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its

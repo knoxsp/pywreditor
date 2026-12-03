@@ -655,12 +655,20 @@ class ResultsDialog(QDialog):
     @Slot()
     def on_save_data(self) -> None:
         """Saves the values of the ticked traces, in the time range shown, as CSV."""
+        if not self.ticked_traces() or self.frame.empty:
+            QMessageBox.information(
+                self,
+                "Save the data",
+                "There are no ticked traces to save. Tick one or more traces first.",
+            )
+            return
         data = self.plotted_data()
         if data.empty:
             QMessageBox.information(
                 self,
                 "Save the data",
-                "There are no ticked traces to save. Tick one or more traces first.",
+                "The time range shown in the plot has no data. Zoom out or reset the "
+                "view to save the ticked traces.",
             )
             return
         path, _ = QFileDialog.getSaveFileName(
