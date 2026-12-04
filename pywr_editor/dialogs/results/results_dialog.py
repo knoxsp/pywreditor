@@ -39,6 +39,7 @@ from pywr_editor.model.results import (
     ResultsRun,
     Trace,
     choose_plot_mode,
+    compare_runs,
     default_ticked,
     envelope,
     list_runs,
@@ -212,6 +213,27 @@ class ResultsDialog(QDialog):
         top.addWidget(open_folder)
         top.addWidget(self.run_info, 1)
 
+        # a second run, drawn next to the first one
+        self.compare_combo = QComboBox()
+        self.compare_combo.setMinimumWidth(320)
+        self.compare_combo.setToolTip(
+            "Draw the traces of a second run next to the ones of the first run, on "
+            "the dates both runs have"
+        )
+        # noinspection PyUnresolvedReferences
+        self.compare_combo.currentIndexChanged.connect(self.on_compare_changed)
+        self.show_difference = QCheckBox("Show the difference (second - first)")
+        # noinspection PyUnresolvedReferences
+        self.show_difference.toggled.connect(self.update_plot)
+        self.show_difference.setEnabled(False)
+        self.compare_info = QLabel()
+        self.compare_info.setWordWrap(True)
+        compare_bar = QHBoxLayout()
+        compare_bar.addWidget(QLabel("Compare with"))
+        compare_bar.addWidget(self.compare_combo)
+        compare_bar.addWidget(self.show_difference)
+        compare_bar.addWidget(self.compare_info, 1)
+
         # recorders
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("Filter recorders (text, or type:name)")
@@ -363,6 +385,7 @@ class ResultsDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addLayout(compare_bar)
         layout.addWidget(main, 1)
 
         self.update_timer = QTimer(self)
@@ -372,6 +395,10 @@ class ResultsDialog(QDialog):
         self.traces: list[Trace] = []
         self.frame = pd.DataFrame()
         self.mode = "individual"
+        self.run_b: ResultsRun | None = None
+        """ The second run, if one is loaded """
+        self.comparison = None
+        """ The Comparison of the traces of the two runs, if there is a second run """
 
         self.load_runs(select_run)
 
@@ -389,6 +416,14 @@ class ResultsDialog(QDialog):
             index = self.run_combo.findData(str(select_run))
             self.run_combo.setCurrentIndex(max(index, 0))
         self.run_combo.blockSignals(False)
+        self.compare_combo.blockSignals(True)
+        self.compare_combo.clear()
+        self.compare_combo.addItem("No second run", None)
+        for path in runs:
+            self.compare_combo.addItem(path.name, str(path))
+        self.compare_combo.blockSignals(False)
+        self.run_b = None
+        self.comparison = None
         if runs:
             self.on_run_changed()
         else:
@@ -501,6 +536,7 @@ class ResultsDialog(QDialog):
             )
             self.update_values_table(names)
             self.update_data_table()
+            self.update_comparison(names)
             self.update_plot()
         finally:
             QApplication.restoreOverrideCursor()
@@ -521,6 +557,110 @@ class ResultsDialog(QDialog):
             index="recorder", columns="scenario", values="value", sort=False
         )
         self.values_model.set_frame(table)
+
+    # second run ----------------------------------------------------------------
+    @Slot()
+    def on_compare_changed(self) -> None:
+        """Loads the second run, or goes back to a single run."""
+        path = self.compare_combo.currentData()
+        self.run_b = None
+        if path:
+            try:
+                self.run_b = ResultsRun(Path(path))
+            except Exception as e:
+                QMessageBox.warning(self, "Results", f"Cannot read the results: {e}")
+                self.compare_combo.blockSignals(True)
+                self.compare_combo.setCurrentIndex(0)
+                self.compare_combo.blockSignals(False)
+        self.update_comparison(self.selected_recorders())
+        self.update_plot()
+
+    def update_comparison(self, names: list[str]) -> None:
+        """
+        Loads the traces of the selected recorders in the second run and pairs them
+        with the ones of the first run.
+        :param names: The selected recorders.
+        :return: None
+        """
+        self.show_difference.setEnabled(self.run_b is not None)
+        if self.run_b is None:
+            self.comparison = None
+            self.compare_info.setText("")
+            self.compare_info.setToolTip("")
+            return
+        present = [n for n in names if n in self.run_b.index.index]
+        traces = self.run_b.traces(present)
+        frame_b = self.run_b.trace_data(traces) if traces else pd.DataFrame()
+        self.comparison = compare_runs(self.frame, frame_b)
+        compare = self.comparison
+        text = [f"{len(compare.common_labels)} traces in both runs"]
+        if compare.only_first:
+            text.append(f"{len(compare.only_first)} only in the first run")
+        if compare.only_second:
+            text.append(f"{len(compare.only_second)} only in the second run")
+        missing = [n for n in names if n not in self.run_b.index.index]
+        if missing:
+            text.append(f"{len(missing)} recorders not in the second run")
+        self.compare_info.setText(", ".join(text))
+        details = []
+        if compare.only_first:
+            details.append("Only in the first run:\n" + "\n".join(compare.only_first))
+        if compare.only_second:
+            details.append("Only in the second run:\n" + "\n".join(compare.only_second))
+        self.compare_info.setToolTip("\n\n".join(details))
+
+    def plot_comparison(self, ticked: list[Trace]) -> None:
+        """
+        Draws the ticked traces of the two runs on the dates they have in common: the
+        second run dashed, or the difference between the runs.
+        :param ticked: The ticked traces of the first run.
+        :return: None
+        """
+        compare = self.comparison
+        x = self._seconds(compare.first.index)
+        difference = self.show_difference.isChecked()
+        both = set(compare.common_labels)
+        drawn = 0
+        for i, trace in enumerate(ticked):
+            if trace.label not in both:
+                continue
+            colour = pg.intColor(i, hues=max(min(len(ticked), 20), 3))
+            name = trace.label if len(ticked) <= 20 else None
+            if difference:
+                self.plot.plot(
+                    x,
+                    compare.difference[trace.label].to_numpy(dtype=float),
+                    pen=pg.mkPen(colour, width=2),
+                    name=f"{name} (difference)" if name else None,
+                )
+            else:
+                self.plot.plot(
+                    x,
+                    compare.first[trace.label].to_numpy(dtype=float),
+                    pen=pg.mkPen(colour, width=2),
+                    name=f"{name} (first run)" if name else None,
+                )
+                self.plot.plot(
+                    x,
+                    compare.second[trace.label].to_numpy(dtype=float),
+                    pen=pg.mkPen(colour, width=2, style=Qt.PenStyle.DashLine),
+                    name=f"{name} (second run)" if name else None,
+                )
+            drawn += 1
+        message = [
+            (
+                "Difference between the runs (second - first)."
+                if difference
+                else "First run solid, second run dashed."
+            )
+        ]
+        message.append(f"Dates in both runs: {len(compare.first)}.")
+        skipped = [t.label for t in ticked if t.label not in both]
+        if skipped:
+            message.append(f"{len(skipped)} ticked traces are only in the first run.")
+        if not drawn:
+            message.append("No ticked trace is in both runs.")
+        self.plot_message.setText(" ".join(message))
 
     # traces ---------------------------------------------------------------------
     def effective_mode(self) -> str:
@@ -626,6 +766,9 @@ class ResultsDialog(QDialog):
             return
 
         mode = self.effective_mode()
+        if self.comparison is not None and mode == "individual":
+            self.plot_comparison(ticked)
+            return
         x = self._seconds(self.frame.index)
         message = []
         if mode == "envelope":
