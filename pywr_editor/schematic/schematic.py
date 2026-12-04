@@ -72,6 +72,7 @@ from pywr_editor.utils import Logging
 from .canvas import SchematicCanvas
 from .connecting_node_props import ConnectingNodeProps
 from .edge import Edge, TempEdge
+from .keyboard import SchematicKeyboardMixin
 from .legend import NodeTypeGroup, SchematicLegend
 from .map import (
     ATTRIBUTION,
@@ -94,7 +95,7 @@ if TYPE_CHECKING:
     from pywr_editor import MainWindow
 
 
-class Schematic(QGraphicsView):
+class Schematic(SchematicKeyboardMixin, QGraphicsView):
     padding: int = 50
     """ canvas padding """
     pan_margin: int = 50_000
@@ -150,6 +151,7 @@ class Schematic(QGraphicsView):
         self.schematic_height = schematic_size[1]
         self.scaling_factor = self.editor_settings.zoom_level
         self.connecting_node_props = ConnectingNodeProps()
+        self.init_keyboard()
         self.node_items: dict[str, SchematicNode] = {}
         self.shape_items: dict[
             str, SchematicText | SchematicRectangle | SchematicArrow
@@ -1970,6 +1972,7 @@ class Schematic(QGraphicsView):
 
         # reset
         self.connecting_node_props.reset()
+        self.keyboard_target = None
         self.abort_node_connection_button.hide()
         self.viewport().setCursor(Qt.ArrowCursor)
         for item in self.items():
@@ -2249,46 +2252,55 @@ class Schematic(QGraphicsView):
         """
         super().dropEvent(event)
         if event.mimeData().hasText():
-            mime_type = event.mimeData().text()
             position = self.mapToScene(event.pos()).toTuple()
             position = tuple(map(lambda x: round(x, 5), position))
-            shape_obj = None
+            self.add_item_at(event.mimeData().text(), position)
+        self.update()
 
-            if "Shape." in mime_type:
-                if "TextShape" in mime_type:
-                    shape_obj = TextShape.create(position=position)
+    def add_item_at(self, mime_type: str, position: tuple[float, float]) -> None:
+        """
+        Adds a node or an annotation shape to the schematic, as an undoable action.
+        :param mime_type: The node type, or "Shape.<class>" for a shape (the text the
+        library puts in a drag).
+        :param position: The scene position.
+        :return: None
+        """
+        shape_obj = None
 
-                elif "RectangleShape" in mime_type:
-                    shape_obj = RectangleShape.create(
-                        position=position,
-                        size=[
-                            SchematicRectangle.min_rect_width,
-                            SchematicRectangle.min_rect_height,
-                        ],
-                    )
-                elif "ArrowShape" in mime_type:
-                    shape_obj = LineArrowShape.create(
-                        position=position,
-                        length=SchematicArrow.min_line_length,
-                        angle=-45,
-                    )
+        if "Shape." in mime_type:
+            if "TextShape" in mime_type:
+                shape_obj = TextShape.create(position=position)
 
-                # push command
-                if shape_obj:
-                    command = AddShapeCommand(schematic=self, added_shape_obj=shape_obj)
-                    self.app.undo_stack.push(command)
-            else:
-                # add the new node to the model
-                node_props = self.model_config.dialect.create_node(
-                    name=f"Node {QUuid().createUuid().toString()[1:7]}",
-                    node_type=mime_type,
+            elif "RectangleShape" in mime_type:
+                shape_obj = RectangleShape.create(
                     position=position,
+                    size=[
+                        SchematicRectangle.min_rect_width,
+                        SchematicRectangle.min_rect_height,
+                    ],
+                )
+            elif "ArrowShape" in mime_type:
+                shape_obj = LineArrowShape.create(
+                    position=position,
+                    length=SchematicArrow.min_line_length,
+                    angle=-45,
                 )
 
-                # register the action in the undo stack
-                command = AddNodeCommand(schematic=self, added_node_dict=node_props)
+            # push command
+            if shape_obj:
+                command = AddShapeCommand(schematic=self, added_shape_obj=shape_obj)
                 self.app.undo_stack.push(command)
-        self.update()
+        else:
+            # add the new node to the model
+            node_props = self.model_config.dialect.create_node(
+                name=f"Node {QUuid().createUuid().toString()[1:7]}",
+                node_type=mime_type,
+                position=position,
+            )
+
+            # register the action in the undo stack
+            command = AddNodeCommand(schematic=self, added_node_dict=node_props)
+            self.app.undo_stack.push(command)
 
     @Slot()
     def on_scene_change(self) -> None:
