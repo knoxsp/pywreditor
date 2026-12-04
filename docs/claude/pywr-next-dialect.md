@@ -668,21 +668,6 @@ the decisions or facts that are not obvious from the diff.
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
-- (this commit) #148 conversion to pywr v2: a script that adjusts the converted model. `conversion.convert_model(...,
-  script=, cwd=)`: the conversion program (run with the pywr-next environment's Python) loads the script with
-  `runpy` after converting and calls `adjust(model, errors)`; `model` is the converted model dict (changed in
-  place, or returned), `errors` the rows that did not convert. The script's folder is on `sys.path`, the process
-  runs in the model folder. A failure (exception, no `adjust`, a return that is not a dict/None, a model that is
-  not JSON) exits with code 3 and the traceback, and raises `ConversionScriptError` (a `RuntimeError`) that
-  aborts the conversion; the dialog shows it in the detail of the warning box. Any other failure is not blamed on
-  the script. After the script, `unresolved()` decides what is "still unconverted": an error without an attribute
-  about a node, parameter, table (or a recorder, as a metric set or output) is resolved when the model has a
-  component of that kind and name; attribute errors, edges, scenarios and the time cannot be matched by name and
-  stay. `ConversionResult` has `resolved` and `script`. UI: `ConvertDialog` has a Script row (path, Browse,
-  "Convert again" which replaces the dialog); the script path is kept per model in the settings
-  (`convert/script`) and used by the next conversion, forgotten when the field is emptied, not saved when the
-  script fails. Without a script nothing changes (tests). Tested against the real pywr 2.0.0rc1 (parameter of an
-  unknown type resolved by a script, traceback, helper module and relative file found, printing in the script).
 
 ## 10. Rules for every commit
 
