@@ -665,24 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #156 promote a parameter defined in place to a model parameter (pywr v1 forms). The parameter line
-  edit widget (`AbstractModelComponentLineEditWidget`, parameters only) has a "Make reusable" button, visible while the
-  field holds a definition in place (a dict or a number). It names the new parameter `<owner> <field label>` made unique
-  by `model/promote.unique_parameter_name` and keeps the definition as a deep copy, so the new parameter is identical to
-  the nested one and anything nested in it moves with it unchanged (nested definitions are NOT turned into top-level
-  parameters of their own). Decision: the parameter is created when the form is saved (`commit_pending`, called by
-  `ModelComponentForm.save` after validation) and not when the button is clicked, so a form that is cancelled or cleared
-  leaves nothing behind. The dialogs of the components are not on the editor's undo stack (a save of a form is not an
-  undo step anywhere), so "one undo step" is met as one atomic save of the form; undoing is not available, as for every
-  form edit. `ParametersDialog.register_parameter` was split out of `add_parameter` to add the page and the list entry of
-  the new parameter; the components tree is reloaded through the dialog's `app`. Not done: pywr v2 (its metrics are
-  edited by `MetricWidget`, which was left alone). Tests in `tests/widgets/test_promote_parameter.py` (the fixture forms
-  lack the storage node, so the test fixture adds it; a form that fails validation opens a modal box, monkeypatch it).
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
