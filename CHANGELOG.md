@@ -3,6 +3,37 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
+## Unreleased
+
+### Added
+
+- Validation of pywr v1 models reports an edge that does not have two items (the nodes) or four (the nodes and
+their slots), and a `RiverSplit`, `RiverSplitWithGauge` or `MultiSplitLink` with fewer than two factors or, for a
+`MultiSplitLink`, a number of factors that is not `extra_slots` plus one. pywr cannot load these models
+- A pywr v1 model that is adjusted in memory when it is opened (missing sections added, metadata defaults, schematic
+positions moved from `editor_position`) shows "Adjusted on opening" in the status bar. It lists what changed and
+says that the file is not changed until the model is saved
+- "Open results" in the context menu of a node, on the schematic and in the components tree, opens the results
+viewer on the latest run with the results of that node selected: the recorders of a pywr v1 node and the results
+saved under the name of a pywr-next node. The action is disabled when the model has no saved results
+- **Results viewer: exceedance curves.** The plot can switch from the time series to the exceedance curve of each ticked trace (issue #129).
+- **Results viewer: save the plot and its data.** The plot can be saved as an image, and the ticked traces over the time range shown as a CSV file.
+- **Help menu.** Links to the pywr v1, pywr v2 and editor documentation, with the page of the open model's format first. The start screen has a Documentation button for the same links.
+- **Results viewer: summaries over calendar periods.** Series can be summarised by month, quarter or year (mean, sum, min, max or median), and restored to the original resolution.
+- **Run errors link to the components they name.** The error dialog of a failed run has a button for each node, parameter, recorder or table named in the message, and guidance for frequent causes of pywr v1 errors.
+- **Repair references to missing components.** In the validation dialog a reference to a node, parameter, table or scenario that does not exist can be pointed at the most similar existing name, or the missing parameter or scenario can be created. Each repair is one undo step.
+- **New model from an example.** "New model" offers an empty model or one of three example networks for each format.
+- **Make a nested parameter reusable.** A parameter defined in place in a pywr v1 form can be moved to a new model parameter with a unique name, which is created when the form is saved.
+- **Dependencies of a component.** "Show dependencies..." lists the components a node, parameter, recorder or table uses and the ones that use it, including references inside nested definitions. The delete prompts name the components that use the item.
+- **Results viewer: compare two runs.** A second run can be drawn next to the first on the dates both have, or as the difference between them. Traces in one run only are listed.
+- **Report a bug from the editor.** A bug button in the status bar prepares a report with the environment, the structure of the model as counts, the validation problems and the last error, without names, values or paths, and an optional screenshot that hides names. The whole report is shown first. Confirming opens a new GitHub issue in the browser with the report filled in.
+
+### Fixed
+
+- Setting only the source slot of an edge wrote an edge with three items, which pywr v1 cannot load. Both slots
+are written now, with null for the one that is not set. Models that already have such edges are reported by the
+validation
+
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
