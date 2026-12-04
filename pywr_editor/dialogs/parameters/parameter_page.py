@@ -4,6 +4,7 @@ import PySide6
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from pywr_editor.model.dependencies import used_by
 from pywr_editor.form import FormTitle
 from pywr_editor.model import ModelConfig
 from pywr_editor.utils import maybe_delete_component
@@ -168,7 +169,12 @@ class ParameterPage(QWidget):
         total_components = self.model.parameters.is_used(self.name)
 
         # ask before deleting
-        if maybe_delete_component(self.name, total_components, self):
+        if maybe_delete_component(
+            self.name,
+            total_components,
+            self,
+            used_by=used_by(self.model, "parameter", self.name),
+        ):
             # remove the parameter from the model
             self.dialog.list_model.layoutAboutToBeChanged.emit()
             self.dialog.list_model.parameter_names.remove(self.name)

@@ -1305,6 +1305,21 @@ class MainWindow(QMainWindow):
         dialog.show()
 
     @Slot(str, str)
+    def show_dependencies(self, kind: str, name: str) -> "DependenciesDialog":
+        """
+        Opens the dialog with the components a component uses and the ones that use it.
+        :param kind: The component kind.
+        :param name: The component name.
+        :return: The dialog.
+        """
+        from pywr_editor.dialogs.dependencies import DependenciesDialog
+
+        dialog = DependenciesDialog(self.model_config, kind, name, parent=self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+        self.dependencies_dialog = dialog
+        return dialog
+
     def show_component(self, kind: str, name: str) -> None:
         """
         Shows a component in the schematic or in its dialog.

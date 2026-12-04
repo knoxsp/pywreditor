@@ -81,13 +81,18 @@ def get_app_path() -> Path:
 
 
 def maybe_delete_component(
-    component_name: str, total_times: int, parent: QWidget
+    component_name: str,
+    total_times: int,
+    parent: QWidget,
+    used_by: list[tuple[str, str]] | None = None,
 ) -> bool:
     """
     Asks user if they want to delete a component that's being used.
     :param component_name: The component name to delete.
     :param total_times: The number of times the component is used by the model.
     :param parent: The parent widget.
+    :param used_by: The (kind, name) of the components that use the component. They
+    are listed in the message. Optional.
     :return: True whether to delete the component, False otherwise.
     """
     message = "Do you want to delete the selected item?"
@@ -99,8 +104,12 @@ def maybe_delete_component(
             f"The item you would like to delete is used {total_times} "
             + f"{times} by other model components. If you delete it, the "
             + "model will not be able to run anymore.\n\n"
-            + "Do you want to continue?"
         )
+        if used_by:
+            from pywr_editor.model.dependencies import describe
+
+            message += f"Used by: {describe(used_by, limit=8)}.\n\n"
+        message += "Do you want to continue?"
 
     answer = QMessageBox.warning(
         parent,
