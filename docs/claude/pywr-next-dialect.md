@@ -161,6 +161,16 @@ environment's Python in subprocesses; the editor never imports pywr-next.
   thread does stop it, also mid-run (the earlier belief that the GIL prevents this was
   wrong).
 
+- Edge slots (probed 2026-12-03 with `ModelSchema.build`): no node accepts a `to_slot`. A `from_slot` is refused by
+  every node type except Reservoir and RiverSplitWithGauge (Abstraction could not be probed). Reservoir: `Storage`
+  always; `River` when `outflow_node_type` is `LinkNode` (the default) and spill or compensation feeds it;
+  `Spill` / `Compensation` when that part has `connect_to_outflow: false`. RiverSplitWithGauge: `River`; a split
+  with a `slot_name` is addressed only by `{"type": "User", "name"}` (its `Split` position is refused), a split
+  without one only by `{"type": "Split", "position"}`.
+- Counts (probed): an Aggregated virtual node needs `factors` = nodes - 1 for `Proportion`, = nodes for `Ratio` and
+  `Coefficients`; a `ConstantScenario` needs as many `values` as its group has scenarios (build error otherwise). A
+  metric set that no output saves builds without complaint.
+
 ## 6. How to test
 
 - Always `QT_QPA_PLATFORM=offscreen` (otherwise GUI tests take over the desktop).
@@ -643,7 +653,7 @@ the decisions or facts that are not obvious from the diff.
   `editor_config`. The next successful save writes a new sidecar and drops the inline block.
   Inline data WITHOUT the marker (older editors) is unchanged: the sidecar still wins. Tests:
   `TestInlineDataNewerThanSidecar` in `tests/model/test_sidecar.py`.
-- (this commit) #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
+- bb4e8f8 #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
   sidecar write fails, `write_sidecar` cannot remove the old sidecar, and `inline_editor_data`
   returned the model without a block, so the old sidecar brought the removed data back on load.
   Decision: `inline_editor_data(model, data, sidecar_exists)` writes a block with only the
@@ -654,7 +664,7 @@ the decisions or facts that are not obvious from the diff.
   fix) and `test_no_block_is_written_without_data_or_sidecar`. Comments on #71-#80 and the push
   of 770ea09 were done at the user's request on 2026-11-18; this commit is not pushed yet.
 
-- (this commit) Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
+- 0b0a73d Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
   dialects, pywr-next features, dev-build note), new `screenshots/main_window.png`, and CHANGELOG.md with a
   `2.1.1-dialect-dev.7 - 2026-11-23` section that covers the pywr-next work; the old "Unreleased" section is kept
   under it as "Also in 2.1.1-dialect-dev.7" (geographic view, sidecar etc.). Decisions: (1) tag name continues the
@@ -664,6 +674,330 @@ the decisions or facts that are not obvious from the diff.
   `QT_QPA_FONTDIR=C:/Windows/Fonts` (without it Qt on Windows draws boxes for text); pywr-next positions are
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
+
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
+own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push. Every
+branch adds an entry here, so these entries conflict at "Next entries" when more than one PR is
+merged: resolve by keeping all entries. Order: easy first (#151, #157, #136, #129, #132, #161),
+then medium. Decided by the user 2026-12-03: do not wait for review before opening the PRs.
+
+- `7f9463e` (PR #164) #151 v1 consistency checks, and the editor wrote the invalid edge itself.
+  Validation (`model/validation.py`): an edge with a length other than 2 or 4 is an error
+  (`pywr` does `slot_from, slot_to = edge_data[2:]`, so 3 or 5 items fail with "need more than 1
+  value to unpack"; one item is already refused when the model loads); `RiverSplit`,
+  `RiverSplitWithGauge` and `MultiSplitLink` with a `factors` list of fewer than two items are
+  errors (engine: "extra_slots must be at least 1."); a `MultiSplitLink` whose number of factors is
+  not `extra_slots + 1` is an error (engine: "factors must have a length equal to extra_slots",
+  which is misleading: 2 factors with `extra_slots` 1 is valid). Factors that are missing or not a
+  list are not checked (`RiverSplitWithGauge` without `factors` raises KeyError in the engine, but
+  the form calls them optional: left alone). Found while doing it: `Edges.add`, `Edges.set_slot`
+  and `EdgeRecord.to_v1` wrote `[source, target, source_slot]` when only the source slot was set,
+  which pywr 1.31.1 cannot load. All three now write four items (null for the missing slot) and
+  two items when no slot is set; reading a 3-item edge (older models) is unchanged and
+  `set_slot` rewrites it as four items. Existing models with 3-item edges are now reported as
+  errors and are NOT rewritten on load (that belongs to the normalisation prompt, #157). Tests:
+  `TestEdgeLength`, `TestSplitNodes`, `TestRulesMatchThePywrEngine` (real engine, skipped without
+  pywr v1) in `tests/model/test_validation.py` and `TestEdgesAreLoadableByPywr` in
+  `tests/model/test_edges.py`; 7 existing edge tests and one schematic test changed because they
+  asserted the 3-item form. The fixtures `model_dialog_slots.json` and
+  `model_dialog_multi_split_link.json` contain 3-item edges on purpose (they now produce the new
+  errors; no test asserts they are error free).
+  Review follow-up: Copilot noted that an omitted `extra_slots` skipped the MultiSplitLink factor check; pywr defaults it to 1, so the check now uses 1 and the message says it is the default. Test added.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
+own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push
+(GraphQL `requestReviewsByLogin` with `botLogins: ["copilot-pull-request-reviewer[bot]"]`; the REST
+`requested_reviewers` call returns success but adds nobody). Every branch adds an entry here, so
+these entries conflict at "Next entries" when more than one PR is merged: keep all entries.
+Order: easy first (#151 PR #164, #157, #136, #129, #132, #161), then medium. Decided by the user
+2026-12-03: do not wait for review before opening the PRs. The user's global rule overrides the
+attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in PR bodies either.
+
+- `7a73aca` (PR #165) #157 report what opening a pywr v1 model adjusts. `ModelConfig.load_adjustments`
+  (list of sentences) is filled by `check_missing_keys` and `migrate_legacy_positions`: sections
+  added (nodes, edges, includes, scenarios, parameters, recorders, tables, timestepper, metadata;
+  NOT the `pywr_editor` key, which every model gets), metadata values defaulted (title
+  "Untitled", description, minimum_version), nodes whose `editor_position` moved to `schematic`.
+  A new model (no file) reports nothing. `LoadAdjustmentsButton` (status bar,
+  `widgets/load_adjustments_button.py`) shows "Adjusted on opening (N)" only when there is
+  something to report; its tooltip and a click show the list and say the file is unchanged until
+  Save. Decisions: (1) a notice, not a modal prompt at open: a modal dialog would block every
+  test and script that opens a sparse model, and the user can already decline by closing and
+  choosing Discard, which leaves the file untouched (tested); (2) `has_changes` is NOT changed:
+  a sparse model still opens as modified (the #71 reload rule depends on it); the notice only
+  explains it; (3) the `includes`/`scenarios`/`nodes`/`edges` sections are listed although adding
+  them never set the change flag, because they are written on save. v2 models are not affected
+  (`check_missing_keys` is v1 only). Tests: `tests/model/test_load_adjustments.py` (10, all fail
+  without the change) and `TestLoadAdjustmentsButton` in `tests/test_main_window.py`. A window
+  test that closes a model with the change flag set blocks on the Save prompt: reset the flag
+  first.
+  Review follow-up: Copilot noted two inaccuracies: the status bar notice kept saying the file was unchanged after a save (it now reads "saved" and its text says the adjustments were written; `LoadAdjustmentsButton.mark_saved`, called from `on_save`), and an invalid legacy `editor_position` that was discarded was counted as moved (it is now reported as removed). Tests added.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
+own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push
+(GraphQL `requestReviewsByLogin` with `botLogins: ["copilot-pull-request-reviewer[bot]"]`; the REST
+`requested_reviewers` call returns success but adds nobody). Every branch adds an entry here, so
+these entries conflict at "Next entries" when more than one PR is merged: keep all entries.
+Order: easy first (#151 PR #164, #157 PR #165, #136, #129, #132, #161), then medium. Decided by the
+user 2026-12-03: do not wait for review before opening the PRs. The user's global rule overrides
+the attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in PR bodies either.
+
+- `0405f56` (PR #166) #136 open the results of a node from the schematic and the tree. The tree builds
+  its node menu with `SchematicNode.create_context_menu`, so `add_results_action` covers both.
+  `MainWindow.open_node_results(name)` opens the latest run with the recorders selected:
+  `model.results.recorders_of_node(model, name)` (pywr v1 recorders that name the node in `node`,
+  `nodes`, `storage_node` or `storage_nodes`, also nested in another recorder; the same keys that
+  a node rename rewrites) plus a result saved under the node name (pywr-next saves one row for
+  each node, named after it). `ResultsDialog(select_recorders=...)` / `show_recorders()` clears
+  the filter, selects the names that exist and says so in the run line when none exist. The
+  action reads "Open results (no results saved)" and is disabled, with a tooltip, when the output
+  folder has no run (`MainWindow.has_saved_results()`); it is not offered for a multi-node
+  selection. Decision: the issue's criterion "unavailable while editing is locked" was dropped:
+  opening results changes nothing in the model, and a run in progress does not touch the saved
+  runs. `open_results_dialog` now returns the dialog. Tests: `tests/test_node_results.py` (17).
+  Review follow-up: Copilot noted that (1) a pywr v1 recorder named like the node was selected although it may record another node, so the name match is now only for pywr-next, and (2) a pywr-next node with several attributes is saved as `node (attribute)`, which the bare name did not select. `results_of_node(dialect, model, node, saved_names)` in `model/results.py` now resolves the names against the loaded run (`open_node_results` opens the dialog, then calls `show_recorders`). Tests added, with a converted run that has several attributes.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `907ee25` (PR #167) #129 results viewer: exceedance charts. New `exceedance_curve(values)` in `model/results.py` (NaN
+  dropped, values sorted in decreasing order, Weibull plotting positions `i/(n+1)*100`, so no point is at 0 or 100 %).
+  The results dialog has a "Time series / Exceedance curve" combo; the exceedance view swaps the `DateAxisItem` for a
+  plain axis labelled "Exceedance probability (%)" (`PlotItem.setAxisItems`), plots one line per ticked trace
+  and disables the envelope/individual-traces combo (it only applies to time series). Tests in `tests/test_exceedance.py`.
+  Review follow-up: switching between the time series and the exceedance curve re-enables auto-range, so a zoom made on one kind of plot (dates, or percentages) no longer hides the lines of the other; test added in tests/test_exceedance.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `f839e59` (PR #168) #132 results viewer: save the plot and the plotted data. "Save image..." writes `plot.grab()` (so the
+  file is what is on screen: PNG, JPEG or BMP by extension); "Save data..." writes the ticked traces as CSV (index label
+  `date`), limited to the time range of the plot via the new `rows_in_range(frame, start, end)` in `model/results.py`.
+  While the x axis is in auto range the whole frame is saved: `viewRange()` is only refreshed when the plot is next
+  drawn, so it cannot be trusted right after a selection change. Cancelling the file dialog does nothing; nothing ticked
+  shows a message; write errors show a warning. Merge note: the exceedance branch (#129) plots probabilities on x, so
+  once both are merged `plotted_data` must not apply the x range in exceedance mode (save whole traces there).
+  Tests in `tests/test_results_export.py` (the file dialog is monkeypatched).
+  Review follow-up: Save data distinguishes an empty selection (no ticked traces) from a time range with no rows (asks the user to zoom out); test added in tests/test_results_export.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `8c62fab` (PR #169) #161 Help menu. New `utils/help_links.py`: `HELP_LINKS` (pywr v1 docs, pywr v2 docs, the editor README),
+  `help_links(current)` puts the page of the open model's dialect first, `build_help_menu(parent, current)` builds the
+  menu, entries open the page with `QDesktopServices.openUrl`. The main window gets its first menu bar (`add_menu_bar`,
+  only a Help menu, `window.help_menu`); the start screen (no model open) has a "Documentation" button that pops up the
+  same menu in the default order. The editor has no documentation site (pywr-editor.github.io/editor returns 404), so its
+  entry points to the README. Tests in `tests/test_help_menu.py` (`openUrl` monkeypatched); main window, schematic and
+  dialog test folders pass with the menu bar present.
+  Review follow-up: removed the unused `QApplication` and `help_links as module` imports from tests/test_help_menu.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `131b411` (PR #170) #128 results viewer: summarise over calendar periods. `summarise_periods(frame, period, statistic)` in
+  `model/results.py` (periods month/quarter/year via the pandas rules MS/QS/YS, so rows are labelled with the first day;
+  statistics mean/sum/min/max/median; NaN ignored and an all-missing period stays NaN, also for the sum, `min_count=1`).
+  The dialog keeps the loaded series in `raw_frame` and derives `frame` from it, so going back to the original
+  resolution never rereads a file; the "Summarise" row sits above the tabs and applies to the plot, the time series
+  table and the min/mean/max of the trace table. The ticks are kept when the summary changes. Calendar years only, no
+  water-year or custom periods. Tests in `tests/test_period_summary.py` (compared with a pandas `groupby` reference).
+  Review follow-up: the statistic selector is enabled or disabled with the period choice also when no run is loaded; a result with a single period (one row) is drawn with markers, including the envelope median, because a line of one point is invisible; tests added in tests/test_period_summary.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `c2d2012` (PR #171) #153 run errors linked to components. New `model/error_links.py`: `find_components(text, components)`
+  finds the (kind, name) pairs of the model named in an error (a quoted name of any length, or a whole unquoted word of
+  at least 4 characters; the frames of a Python traceback are ignored, `error_lines`; names not in the model are never
+  returned) and `error_hints(text, dialect)` gives guidance for frequent v1 causes (infeasible solution, an edge with
+  the wrong number of items, split nodes with too few factors; the infeasible text `no feasible solution exists` was
+  checked by running a pywr 1.31.1 model with an unsatisfiable min_flow). `RunWidget.build_error_dialog` (split out of
+  `on_model_error`) adds the hint text and a "Go to: name (kind)" button for each component, which closes the dialog
+  and calls `show_component`. The component list reuses `SearchModel.model_data`, so it covers both dialects. The date
+  of the failed step for pywr v2 was already in the text (`runner_protocol.error_text` adds "Timestep:"), so nothing was
+  added for that. Tests in `tests/model_run/test_error_links.py`.
+  Review follow-up: the edge hint names the three-item edge as a possible cause; `show_component` centres the schematic on the node (`select_node_by_name(centre=True)`); the components an error can name come from the new light `model_components()` in `model/error_links.py` instead of `SearchModel` (no icons built); v2 local parameters are offered only when the error also names their node (`find_local_parameters`, button opens the node's local parameters through `MainWindow.show_local_parameters`), and virtual nodes are listed in a note without a button as they are not shown anywhere; tests in tests/model_run/test_error_links.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `1484576` (PR #172) #152 repair references to components that do not exist (pywr v1 only). `Diagnostic.reference`
+  ((kind, missing name), set for a dangling node/parameter/table/scenario reference, `path` is the location of the name).
+  New `model/repairs.py`: `similar_name` (a name that differs only by case first, else `difflib` closest match with
+  cutoff 0.6), `component_names`, `new_component` (parameter: constant 0; scenario: size 1; nodes and tables cannot be
+  created from a name alone, so only the similar-name repair is offered for them), `SetReferenceCommand` and
+  `CreateComponentCommand` (one undo step each; creating the component fixes the reference without touching it). The
+  validation dialog has a "Repair..." button, enabled for a selected row with a reference; `ask_repair` shows the
+  dangling name, the proposed name and the location before anything is applied (the buttons are "Use ...", "Create ..."
+  and Cancel); a diagnostic that is stale (the value at the path changed) is not repaired and triggers a validation;
+  validation runs again after a repair. pywr v2 diagnostics have no reference yet. Tests in `tests/test_repairs.py`.
+  Review follow-up: Repair is refused while editing is locked (a run started with the dialog open); the owner of a reference is found by its node or scenario name (`owner_name`, `locate` in `model/repairs.py`), so a diagnostic whose index now belongs to another node refreshes the validation instead of repairing, and undo/redo of `SetReferenceCommand` follow the owner after deletions and restores (and do nothing if it is gone); a target created since the validation refreshes instead of offering Create; `CreateComponentCommand` keeps the edited definition for redo, does not replace or delete a same-named component it did not create; both commands take a `refresh` callback (the components tree reload) called on redo and undo; tests in tests/test_repairs.py.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `1e8d9c9` (PR #173) #160 start a new model from an example. New `model/examples.py`: three examples for each format
+  (single reservoir, river abstraction with a compensation flow, two reservoirs), built as plain dictionaries with the
+  nodes placed on the schematic (v1 `position.schematic`, v2 `meta.position.schematic`). `ModelConfig` and `MainWindow` take
+  a `template` dict that a model without a file starts from (deep copied); `ask_new_model` (main_window.py) asks for the
+  format with the existing `ask_new_model_dialect`, then for "Empty model" (first, so the old behaviour is a choice) or an
+  example; used by the ribbon "New" action and the start screen. Every example was run: v1 with pywr 1.31.1 (`Model.load`
+  + `run`), v2 with pywr 2.0.0rc1 (`python -m pywr run`; an early version of the v2 single reservoir was infeasible because
+  the catchment filled a reservoir that cannot spill, so the catchment flow is below the demand). Tests in
+  `tests/test_examples.py`: schema + editor validation have no diagnostics, nodes placed, v1 runs always, v2 runs when
+  `PYWR_NEXT_PYTHON` is set, the window opens each example, the chooser (empty, cancel).
+  Review follow-up: a window opened from an example calls `model_config.has_changed()` so Save is enabled and closing asks whether to save (tested for both dialects; the tests failed without it); the two-reservoir descriptions now say the second reservoir is drawn down first (the first has the lower, more negative, storage cost and keeps its water), with a test comparing the description with the costs.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `6156035` (PR #174) #156 promote a parameter defined in place to a model parameter (pywr v1 forms). The parameter line
+  edit widget (`AbstractModelComponentLineEditWidget`, parameters only) has a "Make reusable" button, visible while the
+  field holds a definition in place (a dict or a number). It names the new parameter `<owner> <field label>` made unique
+  by `model/promote.unique_parameter_name` and keeps the definition as a deep copy, so the new parameter is identical to
+  the nested one and anything nested in it moves with it unchanged (nested definitions are NOT turned into top-level
+  parameters of their own). Decision: the parameter is created when the form is saved (`commit_pending`, called by
+  `ModelComponentForm.save` after validation) and not when the button is clicked, so a form that is cancelled or cleared
+  leaves nothing behind. The dialogs of the components are not on the editor's undo stack (a save of a form is not an
+  undo step anywhere), so "one undo step" is met as one atomic save of the form; undoing is not available, as for every
+  form edit. `ParametersDialog.register_parameter` was split out of `add_parameter` to add the page and the list entry of
+  the new parameter; the components tree is reloaded through the dialog's `app`. Not done: pywr v2 (its metrics are
+  edited by `MetricWidget`, which was left alone). Tests in `tests/widgets/test_promote_parameter.py` (the fixture forms
+  lack the storage node, so the test fixture adds it; a form that fails validation opens a modal box, monkeypatch it).
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `883fc47` (PR #175) #155 dependencies of a component. New `model/dependencies.py`: `dependencies(model_config, kind, name)`
+  returns what the component uses and what uses it, `used_by` and `describe` for messages. pywr v1: a string anywhere in a
+  node, parameter or recorder definition (nested definitions included) is a reference when it equals the name of a component
+  and its key allows the kind (node keys -> nodes, `table`, `scenario`, keys with "recorder" -> recorders, others ->
+  parameters); the keys `name type comment description position url` and any key ending in `func` (agg_func, ... "sum" is a
+  function, not a parameter) are skipped; a component is never its own dependency; edges are not references. pywr v2 uses
+  `dialects/next/references.find_references`. UI: "Show dependencies..." in the context menus of the components tree
+  (tables, parameters, recorders, v2 components) and of a single node on the schematic, opening `DependenciesDialog` (Uses /
+  Used by lists, double click shows the component, an unused component says so); the delete prompts (`maybe_delete_component`
+  got `used_by`, all 7 callers pass it) list up to 8 users. Renaming already rewrites the references, so the rename dialogs
+  were not changed. Not done: the delete prompt of nodes on the schematic. Tests in `tests/test_dependencies.py`.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `8c224c2` (PR #176) #131 results viewer: overlay a second run. `compare_runs(first, second)` in `model/results.py` returns a
+  `Comparison`: the traces (matched by label) of both runs on their common dates (`first`, `second`, `difference` =
+  second - first) and the labels that are in one run only (`only_first`, `only_second`). The dialog has a "Compare with"
+  row (a second run chosen from the runs of the folder, "No second run" first; a "Show the difference" check box); the
+  recorders selected for the first run are looked up in the second one (`update_comparison`), the info label counts the
+  traces in both runs, in one run only and the recorders missing from the second run, with the labels in its tooltip. In
+  individual mode `plot_comparison` draws the ticked traces of both runs (first solid, second dashed) or the difference;
+  ticked traces that are only in the first run are not drawn and the plot message says so. Only the individual plot mode is
+  compared (the envelope mode shows the first run), the time series table and the trace statistics show the first run, and
+  traces present only in the second run are listed but not tickable (they have no row in the trace table). The second
+  run is reset when the run list is reloaded. `tests/test_results.py::make_model` got an `end` argument. Tests in
+  `tests/test_compare_runs.py`.
+### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
+
+One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
+
+- `230adc5` (PR #177) #127 bug report from the editor. New package `pywr_editor/bug_report/`: `report.py` (snapshot, redaction,
+  Markdown text, `issue_url`), `screenshot.py`, `dialog.py` (`BugReportDialog`), `last_error.py`; a bug button
+  (`widgets/bug_report_button.py`) next to About in the status bar, `MainWindow.open_bug_report`. Decisions: (1) the
+  repository is the single constant `BUG_REPORT_REPOSITORY = "knoxsp/pywreditor"` (the fork where the dialect work is
+  tracked; change it to `pywr-editor/editor` when the work is upstream); (2) the report has the environment, counts only
+  for the model structure (node and parameter types are counted by core type, anything else is "custom" so class names
+  of the user never appear; the solver is only named if it is a known one), the validation diagnostics grouped by message
+  with the quoted names, paths and numbers replaced (`sanitise_message`), and the last error: frames reduced to
+  `pywr_editor/...` or the package path (`<path>` otherwise), source lines dropped (they can be user code), messages
+  sanitised; `redact` then removes the user, host, home and current folders, the model path, folder and stem and every
+  component name of at least 3 characters (shorter ones would match ordinary words) from all the free text including the
+  description, which also loses file paths; (3) the screenshot hides the names by default: the text items of the schematic
+  are hidden during `grab()` and restored, and the docks and status bar are painted over; (4) confirming copies the
+  screenshot to the clipboard and opens the new-issue page with title and body, or, when the address would be over 7000
+  characters, copies the text and opens an empty form (the screenshot is then saved to the temporary folder and its path
+  is shown); `notify` and `open_url` are the only points that talk to the user or browser, so nothing is opened before the
+  button is clicked; (5) the last error is recorded by the uncaught exception hook and `RunWidget.on_model_error`;
+  temporary screenshots are in one folder that is removed by `QApplication.aboutToQuit` and `atexit`. Works with v1, v2
+  and no model (`BugReportDialog(None, None)`). The button is in the status bar, which stays enabled while a model runs
+  or editing is locked. Tests in `tests/test_bug_report.py` (distinctive names, user, host, home and paths asserted absent;
+  `QUrl.toString()` decodes the address, compare `toEncoded()`; a dialog with WA_DeleteOnClose must not be given to
+  `qtbot.addWidget`).
+- `916c6f9` (PR #178) #150 further consistency checks for pywr v2 models. New `dialects/next/consistency.py` (no Qt),
+  called from `validate_network()`; every finding is a warning with a path and a component, so the validation
+  dialog leads to it, and none marks the model invalid. Rules: (1) an edge slot the node does not offer
+  (`check_edge_slots`); (2) a metric set no output saves; (3) an Aggregated virtual node whose relationship has the
+  wrong number of factors, and a `ConstantScenario` whose literal `values` differ from its group size (network and
+  local parameters); (4) the scenario domain problems of `scenarios.validate_domain` (labels, subset, size).
+  Decisions: each rule was probed against the real pywr 2.0.0rc1 (`Model build`) before coding, not taken from the
+  upstream source, which is an older revision (the upstream Reservoir has a different spill model). Verified facts
+  are in section 5. Node types whose slots could not be probed (Abstraction, which does not build alone) are not
+  checked, so no false positive. A test runs the rules over every pywr-next test model that builds and expects no
+  warning (it found the converted v1 RiverSplitWithGauge example, which rc1 refuses, as a real case). Not done:
+  the Coefficients relationship also needs exactly two nodes (unprobed edge cases), table-based `values`.
+- `709031d` (PR #179) #149 keep the bundled pywr v2 schema current. (1) `validation.unknown_types()`: a node, virtual
+  node, parameter, table, time series or output whose type is not in the bundled schema gets one warning ("not in
+  the schema of pywr-next X bundled with the editor, so its settings are not checked") instead of the confusing
+  `'Input' was expected` schema errors, which are dropped for that component; other errors of the model remain.
+  Opening and round trip were already fine (the model opens, the schematic draws a generic shape, the node dialog
+  shows the unknown settings as JSON); tests now pin it (`ModelConfig` -> `clean_json` == file, and save). (2)
+  `utils/pywr_version.py`: `compare_versions` (PEP 440 pre-releases), `pywr_next_versions()` (the editor's Python
+  if it is pywr-next, and the managed environments) and `schema_version_notice()`, shown in the validation
+  dialog note (`NextDialect.validation_note`) for a version newer or older than the schema. The handshake of the
+  runner service carries no pywr version, and the run always uses the environment pinned to the schema version,
+  so the notice cannot come from a run. (3) The routine: `docs/updating-the-pywr-next-schema.md`,
+  `dialects/next/coverage.py` (`python -m pywr_editor.dialects.next.coverage` lists node types missing from
+  `NODE_GROUPS`, `node_roles` and the shapes) and `tests/dialects/test_schema_coverage.py`, which fails until a
+  new type is handled or added to `KNOWN_GAPS` (now Placeholder, and Abstraction's role). Not done: types nested in
+  metrics or inside other components are not checked for being unknown.
+- `397a8ff` (PR #180) #148 conversion to pywr v2: a script that adjusts the converted model. `conversion.convert_model(...,
+  script=, cwd=)`: the conversion program (run with the pywr-next environment's Python) loads the script with
+  `runpy` after converting and calls `adjust(model, errors)`; `model` is the converted model dict (changed in
+  place, or returned), `errors` the rows that did not convert. The script's folder is on `sys.path`, the process
+  runs in the model folder. A failure (exception, no `adjust`, a return that is not a dict/None, a model that is
+  not JSON) exits with code 3 and the traceback, and raises `ConversionScriptError` (a `RuntimeError`) that
+  aborts the conversion; the dialog shows it in the detail of the warning box. Any other failure is not blamed on
+  the script. After the script, `unresolved()` decides what is "still unconverted": an error without an attribute
+  about a node, parameter, table (or a recorder, as a metric set or output) is resolved when the model has a
+  component of that kind and name; attribute errors, edges, scenarios and the time cannot be matched by name and
+  stay. `ConversionResult` has `resolved` and `script`. UI: `ConvertDialog` has a Script row (path, Browse,
+  "Convert again" which replaces the dialog); the script path is kept per model in the settings
+  (`convert/script`) and used by the next conversion, forgotten when the field is emptied, not saved when the
+  script fails. Without a script nothing changes (tests). Tested against the real pywr 2.0.0rc1 (parameter of an
+  unknown type resolved by a script, traceback, helper module and relative file found, printing in the script).
+- `d7d150f` (PR #181) #146: choose the scenarios of a run without editing the model. New `model/scenario_selection.py`
+  (no Qt) and `dialogs/run_scenarios/run_scenarios_dialog.py`; ribbon button "Scenarios" in the Run tab
+  (`run-scenarios`, disabled without scenarios or during a run, tooltip shows the choice). Decisions: (1) the
+  choice is kept in the per-model QSettings key `run/scenarios` (JSON, name -> indexes) and applied to a COPY of
+  `clean_json` by `run_model()`; the model file and the editor model never change; (2) v1: the product of the
+  chosen indexes (other scenarios: the indexes the model runs, honouring `slice`) becomes
+  `scenario_combinations`, or the model's own combinations are filtered; v2: the chosen indexes become the
+  group's `subset` (`Indices`), and `combinations` are filtered (label or index values); (3) `prune()` drops
+  deleted scenarios, indexes no longer run, choices that restrict nothing, so a stale choice never breaks a run;
+  (4) at least one scenario per set must be ticked (Save is disabled otherwise); (5) the choice is recorded as
+  `scenario_selection` in `metadata.json` of the run (v1 `export_results`, v2 `convert_run`), empty when the run
+  used everything; (6) v1 worker keeps the dict as `model_config`, the v2 worker as `model_dict`. Verified: real
+  pywr v1 loads 2 combinations for {"a": [0, 2], "b": [1]}; real pywr 2.0.0rc1 builds and runs a model with the
+  subsets (the Python API has no scenario-count accessor, so the count itself is only checked with the editor's
+  own `total_scenarios`). Not done: showing `scenario_selection` in the results viewer run info.
+- `fc24a6f` (PR #182) #159: preview of the data files of v2 tables and time series. New `model/data_preview.py` (no Qt:
+  `read_file`, `preview_table`, `preview_time_series`, `cached_preview`, `columns_of`),
+  `dialogs/next_components/data_preview_panel.py`; `NextTablesDialog`/`NextTimeSeriesDialog` set
+  `previews_data = True` and show the panel below the form, refreshed 300 ms after the path or read options change
+  (`refresh_preview`). Decisions: (1) only the first 20 rows are read (`pandas.read_csv(nrows=21)`); the row
+  count comes from counting line breaks and only below 50 MB, else `total_rows` is None; `nrows`, `chunksize`,
+  `iterator`, `skipfooter` and `engine` in `kwargs` are ignored; (2) CSV, text, Parquet (needs pyarrow), Arrow/Feather
+  and Excel are read, other types, Python-function series, placeholders, URLs and relative paths of an unsaved
+  model give a note, a missing, unreadable or empty file gives a red message, never an exception; (3) `time_col`
+  is now a `NamePickerWidget` (`COLUMN_FIELDS` in `form/schema_form.py`) whose names are the columns of the file
+  (`set_names` blocks the signals of the combo box AND its line edit, which the form also listens to, else the Save
+  button is enabled by the refresh); (4) a table is previewed with `header=None` (the lookup says which lines and
+  columns are labels): `Row`/`Both` offer the header cells after the first `cols` columns, `Col` offers the first
+  column after the first `rows` lines. This reading of the lookup is an assumption, the names are only choices;
+  (5) the `column` of a `Table` metric in `MetricWidget` is an editable combo box of the columns of the picked table
+  (`COLUMN_CHOICES`), a value that is not in the file or is a list is kept. Not done: columns for the `columns` of a
+  `TimeSeries` metric (a Column/Scenario object), previews of Python-parameter files. Tests:
+  `tests/dialects/test_next_data_preview.py` (the Parquet test is skipped without pyarrow).
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
