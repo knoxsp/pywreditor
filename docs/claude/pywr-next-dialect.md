@@ -672,10 +672,11 @@ own hash, so write the entry as "(this commit)" and fill in the hash in the next
 ## 10. Rules for every commit
 
 1. One commit per issue where possible; title ends with `(#N)`; body says what and why.
-   Trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (use the attribution the
-   session gives).
-2. Add the commit to section 9 with its decisions, and update sections 3, 7 and 8 if they
-   change. This file is part of the same commit.
+   Commits and pull requests carry no author or attribution lines.
+2. Do not add the commit to section 9 in the feature commit: entries from several branches
+   all go at the same place and conflict when the pull requests are merged. Keep the
+   decisions of each commit in a list while working and add them all to section 9 in one
+   separate commit (update sections 3, 7 and 8 in that commit too).
 3. Run the relevant tests, and the full suite before a push that closes an issue.
 4. Comment on the issue with what was built and what was not; update PR #42's body.
 5. Update the memory note `project_pywr_next_dialect.md` with every commit (decisions and

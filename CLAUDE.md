@@ -8,8 +8,10 @@ instead of re-reading the codebase.**
 
 Rules while working on this branch (`pywr-next-dialect`, PR #42):
 
-- Every commit adds its entry (hash, issue, decisions) to section 9 of that file, in the
-  same commit, and updates sections 3, 7 and 8 when they change.
+- Do not add work-log entries in feature commits (they conflict when pull requests are
+  merged). Keep a list of each commit's hash, issue and decisions, and add them all to
+  section 9 of that file in one separate commit, which also updates sections 3, 7 and 8
+  when they change. Commits and pull requests carry no attribution lines.
 - Do not touch `/home/stephen/git/pywr/editor` (the user's `dark-mode` checkout with
   uncommitted work). Work in `/home/stephen/git/pywr/editor-next`.
 - Run tests with `QT_QPA_PLATFORM=offscreen`.
