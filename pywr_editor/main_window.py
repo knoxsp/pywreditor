@@ -55,6 +55,7 @@ from pywr_editor.toolbar import (
 )
 from pywr_editor.toolbar.run_controls.timestepper import TimeStepperWidget
 from pywr_editor.tree import ComponentsPanel, ComponentsTree
+from pywr_editor.widgets.bug_report_button import BugReportButton
 from pywr_editor.utils import (
     Action,
     Actions,
@@ -1034,6 +1035,21 @@ class MainWindow(QMainWindow):
         environments_panel = settings_tab.add_panel("Application -> pywr-next")
         environments_panel.add_button(self.app_actions.get("manage-pywr-next"))
 
+    def open_bug_report(self):
+        """
+        Opens the dialog to prepare a bug report. This works while a model runs and
+        while editing is locked, and when the model could not be loaded.
+        :return: The dialog.
+        """
+        from pywr_editor.bug_report import get_last_error
+        from pywr_editor.bug_report.dialog import BugReportDialog
+
+        dialog = BugReportDialog(self, self.model_config, get_last_error())
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
+        self.bug_report_dialog = dialog
+        return dialog
+
     def add_status_bar(self) -> None:
         """
         Adds the status bar
@@ -1046,6 +1062,8 @@ class MainWindow(QMainWindow):
                 + f"{self.model_config.nodes.count} nodes and "
                 + f"{self.model_config.edges.count} edges"
             )
+        self.bug_report_button = BugReportButton(self)
+        self.statusBar().addPermanentWidget(self.bug_report_button)
         self.statusBar().addPermanentWidget(AboutButton())
 
     def setup_jump_list(self) -> JumpList:

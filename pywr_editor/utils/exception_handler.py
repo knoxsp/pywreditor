@@ -47,6 +47,10 @@ class ExceptionHandler(QObject):
             logging.disable(logging.INFO)
 
             log.critical(f"Uncaught exception:\n {log_msg}")
+            # kept for the bug report, which cleans it before showing it
+            from pywr_editor.bug_report import record_error
+
+            record_error(log_msg)
             self.exception_signal.emit(log_msg, str(log_file))
 
     @staticmethod
