@@ -665,23 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #131 results viewer: overlay a second run. `compare_runs(first, second)` in `model/results.py` returns a
-  `Comparison`: the traces (matched by label) of both runs on their common dates (`first`, `second`, `difference` =
-  second - first) and the labels that are in one run only (`only_first`, `only_second`). The dialog has a "Compare with"
-  row (a second run chosen from the runs of the folder, "No second run" first; a "Show the difference" check box); the
-  recorders selected for the first run are looked up in the second one (`update_comparison`), the info label counts the
-  traces in both runs, in one run only and the recorders missing from the second run, with the labels in its tooltip. In
-  individual mode `plot_comparison` draws the ticked traces of both runs (first solid, second dashed) or the difference;
-  ticked traces that are only in the first run are not drawn and the plot message says so. Only the individual plot mode is
-  compared (the envelope mode shows the first run), the time series table and the trace statistics show the first run, and
-  traces present only in the second run are listed but not tickable (they have no row in the trace table). The second
-  run is reset when the run list is reloaded. `tests/test_results.py::make_model` got an `end` argument. Tests in
-  `tests/test_compare_runs.py`.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
