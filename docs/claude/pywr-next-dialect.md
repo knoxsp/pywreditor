@@ -669,22 +669,6 @@ the decisions or facts that are not obvious from the diff.
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
 
-- (this commit) #146: choose the scenarios of a run without editing the model. New `model/scenario_selection.py`
-  (no Qt) and `dialogs/run_scenarios/run_scenarios_dialog.py`; ribbon button "Scenarios" in the Run tab
-  (`run-scenarios`, disabled without scenarios or during a run, tooltip shows the choice). Decisions: (1) the
-  choice is kept in the per-model QSettings key `run/scenarios` (JSON, name -> indexes) and applied to a COPY of
-  `clean_json` by `run_model()`; the model file and the editor model never change; (2) v1: the product of the
-  chosen indexes (other scenarios: the indexes the model runs, honouring `slice`) becomes
-  `scenario_combinations`, or the model's own combinations are filtered; v2: the chosen indexes become the
-  group's `subset` (`Indices`), and `combinations` are filtered (label or index values); (3) `prune()` drops
-  deleted scenarios, indexes no longer run, choices that restrict nothing, so a stale choice never breaks a run;
-  (4) at least one scenario per set must be ticked (Save is disabled otherwise); (5) the choice is recorded as
-  `scenario_selection` in `metadata.json` of the run (v1 `export_results`, v2 `convert_run`), empty when the run
-  used everything; (6) v1 worker keeps the dict as `model_config`, the v2 worker as `model_dict`. Verified: real
-  pywr v1 loads 2 combinations for {"a": [0, 2], "b": [1]}; real pywr 2.0.0rc1 builds and runs a model with the
-  subsets (the Python API has no scenario-count accessor, so the count itself is only checked with the editor's
-  own `total_scenarios`). Not done: showing `scenario_selection` in the results viewer run info.
-
 ## 10. Rules for every commit
 
 1. One commit per issue where possible; title ends with `(#N)`; body says what and why.
