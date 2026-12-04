@@ -27,6 +27,22 @@ saved under the name of a pywr-next node. The action is disabled when the model 
 - **Dependencies of a component.** "Show dependencies..." lists the components a node, parameter, recorder or table uses and the ones that use it, including references inside nested definitions. The delete prompts name the components that use the item.
 - **Results viewer: compare two runs.** A second run can be drawn next to the first on the dates both have, or as the difference between them. Traces in one run only are listed.
 - **Report a bug from the editor.** A bug button in the status bar prepares a report with the environment, the structure of the model as counts, the validation problems and the last error, without names, values or paths, and an optional screenshot that hides names. The whole report is shown first. Confirming opens a new GitHub issue in the browser with the report filled in.
+- Choose the scenarios of the next runs without changing the model file. A "Scenarios" button in the Run tab lists
+the scenarios (pywr v1) or scenario groups (pywr-next) and shows how many combinations will run. The choice is saved
+with the model's settings, applied to a copy of the model when a run starts, and recorded in the results of the run
+- The tables and time series dialogs of pywr-next models show the first rows of the data file, with the number of
+rows and columns, and a message when the file is missing or cannot be read. The time column of a time series and the
+column of a table metric are picked from the columns of the file
+- Validation of pywr-next models reports an edge slot that the node does not offer, a metric set that no output
+saves, an aggregated node with the wrong number of factors, a constant scenario parameter whose values do not match
+the size of its scenario group, and scenario group problems (labels, subset, size)
+- Validation of pywr-next models reports a component whose type is not in the bundled schema as one warning, instead of
+a list of schema errors, and says in the validation dialog when the installed pywr-next is newer or older than the
+bundled schema. `docs/updating-the-pywr-next-schema.md` describes how to update the schema, and a test lists the node
+types that are not handled yet
+- File -> "Convert to pywr-next" accepts a Python script with an `adjust(model, errors)` function that changes the
+converted model. Components that the script supplies are no longer reported as not converted, and a script that fails
+stops the conversion with its traceback. The script is remembered for the model
 
 ### Fixed
 
