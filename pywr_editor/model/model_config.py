@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 import os
@@ -46,6 +47,7 @@ class ModelConfig(QObject):
         json_file: str | None = None,
         new_dialect: str = "v1",
         network: str | None = None,
+        template: dict | None = None,
     ):
         """
         Initialise the class.
@@ -54,10 +56,13 @@ class ModelConfig(QObject):
         ("v1" or "next"). The dialect of a model file is detected.
         :param network: The name of the network to show when the model has several
         networks (pywr-next). Default: the first one.
+        :param template: The dictionary a new model (no model file) starts from, such
+        as an example. Default: an empty model.
         """
         super().__init__()
         self.json_file = json_file
         self.new_dialect = new_dialect
+        self.template = template
         self.network = network
         self.read_only = False
         """ A model that is shown but cannot be changed or saved """
@@ -263,6 +268,8 @@ class ModelConfig(QObject):
         self.json = self.dialect.empty_model()
 
         if not self.json_file:
+            if self.template is not None:
+                self.json = copy.deepcopy(self.template)
             return
 
         # check file existence

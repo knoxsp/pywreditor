@@ -98,12 +98,12 @@ class StartScreenRightWidget(QFrame):
         Opens the editor to start a new empty model.
         :return: None
         """
-        from pywr_editor.main_window import MainWindow, ask_new_model_dialect
+        from pywr_editor.main_window import MainWindow, ask_new_model
 
-        dialect = ask_new_model_dialect(self)
-        if dialect is None:
+        choice = ask_new_model(self)
+        if choice is None:
             return
-        MainWindow(new_dialect=dialect)
+        MainWindow(new_dialect=choice[0], template=choice[1])
         self.parent().close()
 
 
