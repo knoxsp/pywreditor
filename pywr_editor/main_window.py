@@ -55,6 +55,7 @@ from pywr_editor.toolbar import (
 )
 from pywr_editor.toolbar.run_controls.timestepper import TimeStepperWidget
 from pywr_editor.tree import ComponentsPanel, ComponentsTree
+from pywr_editor.utils.help_links import build_help_menu
 from pywr_editor.utils import (
     Action,
     Actions,
@@ -246,6 +247,9 @@ class MainWindow(QMainWindow):
         self.hide_unsupported_actions()
         # noinspection PyTypeChecker
         self.run_widget: RunWidget = self.toolbar.findChild(RunWidget)
+
+        # Menu bar
+        self.add_menu_bar()
 
         # Status bar
         self.add_status_bar()
@@ -1033,6 +1037,15 @@ class MainWindow(QMainWindow):
         map_panel.add_widget(self.map_settings)
         environments_panel = settings_tab.add_panel("Application -> pywr-next")
         environments_panel.add_button(self.app_actions.get("manage-pywr-next"))
+
+    def add_menu_bar(self) -> None:
+        """
+        Adds the menu bar, with the Help menu. The documentation of the format of the
+        open model is listed first.
+        :return: None
+        """
+        self.help_menu = build_help_menu(self, self.model_config.dialect.key)
+        self.menuBar().addMenu(self.help_menu)
 
     def add_status_bar(self) -> None:
         """
