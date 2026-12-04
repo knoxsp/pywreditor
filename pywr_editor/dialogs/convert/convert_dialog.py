@@ -71,16 +71,38 @@ class ConvertDialog(QDialog):
         self.summary.setWordWrap(True)
 
         errors = result.errors
-        self.errors_label = QLabel(
-            f"{len(errors)} component{'s' if len(errors) != 1 else ''} could not be "
-            "converted and are not in the new model:"
-            if errors
-            else "Everything was converted."
-        )
+        if result.script is not None:
+            done = len(result.resolved)
+            total = done + len(errors)
+            self.errors_label = QLabel(
+                f"The script {Path(result.script).name} ran. "
+                + (
+                    f"{done} of the {total} components that could not be converted "
+                    f"{'is' if done == 1 else 'are'} now in the model. "
+                    if total
+                    else "Every component was converted. "
+                )
+                + (
+                    f"{len(errors)} component{'s' if len(errors) != 1 else ''} "
+                    "still not converted:"
+                    if errors
+                    else ""
+                )
+            )
+        else:
+            self.errors_label = QLabel(
+                f"{len(errors)} component{'s' if len(errors) != 1 else ''} could "
+                "not be converted and are not in the new model:"
+                if errors
+                else "Everything was converted."
+            )
+        self.errors_label.setWordWrap(True)
         self.errors_label.setObjectName("errors_label")
         self.table = QTableWidget(len(errors), 4)
         self.table.setObjectName("errors_table")
-        self.table.setHorizontalHeaderLabels(["Component", "Name", "Attribute", "Problem"])
+        self.table.setHorizontalHeaderLabels(
+            ["Component", "Name", "Attribute", "Problem"]
+        )
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -90,6 +112,33 @@ class ConvertDialog(QDialog):
             ):
                 self.table.setItem(row, column, QTableWidgetItem(text))
         self.table.setVisible(bool(errors))
+
+        # a script that adjusts what pywr-next could not convert
+        self.script_path = QLineEdit(result.script or "")
+        self.script_path.setObjectName("script_path")
+        self.script_path.setPlaceholderText(
+            "Optional Python script to adjust the model"
+        )
+        self.script_path.setToolTip(
+            "A Python file with a function adjust(model, errors), run in the "
+            "pywr-next environment after the conversion. model is the converted "
+            "model (a dictionary), changed in place or returned; errors lists the "
+            "components that were not converted."
+        )
+        script_browse = PushIconButton(icon="msc.folder-opened", label="Browse")
+        # noinspection PyUnresolvedReferences
+        script_browse.clicked.connect(self.browse_script)
+        self.convert_again_button = PushIconButton(
+            icon="msc.refresh", label="Convert again"
+        )
+        self.convert_again_button.setObjectName("convert_again_button")
+        # noinspection PyUnresolvedReferences
+        self.convert_again_button.clicked.connect(self.convert_again)
+        script_row = QHBoxLayout()
+        script_row.addWidget(QLabel("Script"))
+        script_row.addWidget(self.script_path, 1)
+        script_row.addWidget(script_browse)
+        script_row.addWidget(self.convert_again_button)
 
         default = conversion.default_file(v1_model.json_file)
         self.path = QLineEdit(str(default) if default else "")
@@ -135,6 +184,7 @@ class ConvertDialog(QDialog):
         layout.addWidget(self.summary)
         layout.addWidget(self.errors_label)
         layout.addWidget(self.table, 1)
+        layout.addLayout(script_row)
         layout.addLayout(path_row)
         layout.addWidget(self.note)
         layout.addWidget(self.message)
@@ -148,6 +198,30 @@ class ConvertDialog(QDialog):
         )
         if file:
             self.path.setText(file)
+
+    @Slot()
+    def browse_script(self) -> None:
+        start = self.script_path.text() or str(
+            Path(self.v1_model.json_file).parent
+            if self.v1_model.json_file
+            else Path.home()
+        )
+        file, _ = QFileDialog.getOpenFileName(
+            self, "Script to adjust the model", start, "Python (*.py)"
+        )
+        if file:
+            self.script_path.setText(file)
+
+    @Slot()
+    def convert_again(self) -> None:
+        """
+        Converts the model again with the script, or without one if the field is
+        empty, and replaces this dialog with the result. If the script fails, its
+        traceback is shown and this dialog is kept.
+        """
+        dialog = convert_to_next(self.app, script=self.script_path.text().strip())
+        if dialog is not None:
+            self.close()
 
     def target(self) -> Path | None:
         text = self.path.text().strip()
@@ -193,33 +267,51 @@ class ConvertDialog(QDialog):
         return True
 
 
-def convert_to_next(app: "MainWindow") -> ConvertDialog | None:
+def convert_to_next(
+    app: "MainWindow", script: str | None = None
+) -> ConvertDialog | None:
     """
     Converts the model of a window to pywr-next, installing pywr-next if the user
     agrees, and shows the result.
     :param app: The main window of a pywr v1 model.
+    :param script: The script that adjusts the converted model. An empty string means
+    none, None the script saved for the model, if any.
     :return: The dialog with the result, None if the model was not converted.
     """
     from pywr_editor.dialogs.environments.install_dialog import ensure_pywr_next
 
     model = app.model_config
+    settings = getattr(app, "editor_settings", None)
+    if script is None:
+        script = settings.conversion_script if settings is not None else ""
     environment = ensure_pywr_next("convert this model", app)
     if environment is None:
         return None
     QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
     try:
-        result = conversion.convert_model(str(environment.python), model.json)
+        result = conversion.convert_model(
+            str(environment.python),
+            model.json,
+            script=script or None,
+            cwd=Path(model.json_file).parent if model.json_file else None,
+        )
     except RuntimeError as error:
         QApplication.restoreOverrideCursor()
         box = QMessageBox(app)
         box.setWindowTitle("Conversion failed")
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setText("The model could not be converted.")
+        box.setText(
+            "The script that adjusts the model failed. The model was not converted."
+            if isinstance(error, conversion.ConversionScriptError)
+            else "The model could not be converted."
+        )
         box.setDetailedText(str(error))
         box.show()
         app.conversion_error_box = box
         return None
     QApplication.restoreOverrideCursor()
+    if settings is not None:
+        settings.save_conversion_script(script)
     dialog = ConvertDialog(result, model, app)
     dialog.setWindowModality(Qt.WindowModality.NonModal)
     dialog.show()

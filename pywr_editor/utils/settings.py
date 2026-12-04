@@ -37,6 +37,7 @@ class Settings:
     solver_key = "run/solver"
     next_solver_key = "run/next_solver"
     output_dir_key = "run/output_dir"
+    conversion_script_key = "convert/script"
     save_results_key = "run/save_results"
     default_solver = "glpk-edge"
     default_next_solver = "clp"
@@ -331,6 +332,27 @@ class Settings:
         if self.app_name is None:
             return
         self.instance.setValue(self.output_dir_key, folder)
+
+    @property
+    def conversion_script(self) -> str:
+        """
+        The script that adjusts the model when it is converted to pywr-next.
+        :return: The path of the script. An empty string means no script.
+        """
+        return str(self.instance.value(self.conversion_script_key, defaultValue=""))
+
+    def save_conversion_script(self, path: str) -> None:
+        """
+        Saves the script that adjusts the model when it is converted to pywr-next.
+        :param path: The path of the script. An empty string removes the script.
+        :return: None.
+        """
+        if self.app_name is None:
+            return
+        if path:
+            self.instance.setValue(self.conversion_script_key, path)
+        else:
+            self.instance.remove(self.conversion_script_key)
 
     @property
     def are_results_saved(self) -> bool:
