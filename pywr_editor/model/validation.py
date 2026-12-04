@@ -379,6 +379,16 @@ def validate_model(
     for i, edge in enumerate(section("edges", list)):
         if not isinstance(edge, list):
             continue
+        # pywr unpacks an edge as two items (nodes) or four (nodes and slots). Any
+        # other length cannot be loaded
+        if len(edge) not in (2, 4):
+            add(
+                "error",
+                f"The edge has {len(edge)} item{'s' if len(edge) != 1 else ''}. "
+                "An edge has two items (the source and the target node) or four "
+                "(the nodes and their slots, null when a node has no slot)",
+                ("edges", i),
+            )
         for end in edge[:2]:
             if isinstance(end, str) and end not in node_names:
                 add(
@@ -388,6 +398,7 @@ def validate_model(
                 )
 
     validate_connections(model_config, add)
+    validate_split_nodes(nodes, add)
 
     # references between components
     core_types = [PywrNodesData(), PywrParametersData(), PywrRecordersData()]
@@ -468,6 +479,57 @@ def validate_model(
             )
 
     return diagnostics
+
+
+# nodes that split the flow using a list of factors. pywr builds one extra slot for
+# each factor after the first, so it refuses less than two factors
+SPLIT_NODE_TYPES = ("riversplit", "riversplitwithgauge", "multisplitlink")
+
+
+def validate_split_nodes(nodes: list, add) -> None:
+    """
+    Reports the split nodes that pywr cannot load: fewer than two factors, or, for a
+    multi-split link, a number of factors that is not one more than "extra_slots".
+    pywr stops at load time with an error that names neither the node nor the
+    number of factors.
+    :param nodes: The model nodes. Items that are not dictionaries are skipped.
+    :param add: The function that adds a diagnostic: severity, message and path.
+    :return: None
+    """
+    for i, node in enumerate(nodes):
+        if not isinstance(node, dict) or not isinstance(node.get("type"), str):
+            continue
+        node_type = node["type"].lower().removesuffix("node")
+        factors = node.get("factors")
+        if node_type not in SPLIT_NODE_TYPES or not isinstance(factors, list):
+            continue
+        name = node.get("name", "")
+        if len(factors) < 2:
+            add(
+                "error",
+                f'The {node["type"]} "{name}" has {len(factors)} '
+                f"factor{'s' if len(factors) != 1 else ''}. A split needs at "
+                "least two factors, one for each output slot",
+                ("nodes", i, "factors"),
+            )
+            continue
+        # pywr uses 1 when extra_slots is omitted
+        extra_slots = node.get("extra_slots", 1)
+        if (
+            node_type == "multisplitlink"
+            and isinstance(extra_slots, int)
+            and not isinstance(extra_slots, bool)
+            and len(factors) != extra_slots + 1
+        ):
+            add(
+                "error",
+                f'The MultiSplitLink "{name}" has {len(factors)} factors and '
+                f"extra_slots is {extra_slots}"
+                f"{'' if 'extra_slots' in node else ' (the default)'}. The number of "
+                "factors must be "
+                f"extra_slots + 1 ({extra_slots + 1})",
+                ("nodes", i, "factors"),
+            )
 
 
 def validate_connections(model_config: "ModelConfig", add) -> None:
