@@ -3,12 +3,6 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
-## Unreleased
-
-### Added
-
-- **Dependencies of a component.** "Show dependencies..." lists the components a node, parameter, recorder or table uses and the ones that use it, including references inside nested definitions. The delete prompts name the components that use the item.
-
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
