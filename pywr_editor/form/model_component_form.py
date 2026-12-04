@@ -93,6 +93,23 @@ class ModelComponentForm(Form):
             self.logger.debug("Validation failed")
             return False
 
+        # create the parameters that were defined in place and made reusable
+        created = []
+        for field in self.fields.values():
+            commit = getattr(field.widget, "commit_pending", None)
+            name = commit() if callable(commit) else None
+            if name is not None:
+                created.append(name)
+        if created:
+            window = self.window()
+            register = getattr(window, "register_parameter", None)
+            for name in created:
+                if callable(register):
+                    register(name)
+            app = getattr(window, "app", None)
+            if app is not None and hasattr(app, "components_tree"):
+                app.components_tree.reload()
+
         return form_data
 
     @property

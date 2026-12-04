@@ -85,6 +85,20 @@ class ParametersDialog(QDialog):
             # set the selected item in the list
             self.list.table.select_row_by_name(selected_name)
 
+    def register_parameter(self, parameter_name: str) -> None:
+        """
+        Adds the page and the list entry of a parameter that is in the model.
+        :param parameter_name: The name of the parameter.
+        :return: None
+        """
+        new_page = ParameterPage(parameter_name, self.model, self.pages)
+        self.pages.add_page(parameter_name, new_page)
+        new_page.show()
+
+        self.list_model.layoutAboutToBeChanged.emit()
+        self.list_model.parameter_names.append(parameter_name)
+        self.list_model.layoutChanged.emit()
+
     def add_parameter(self, configuration: dict | None = None) -> None:
         """
         Adds a new parameter. This creates a new scenario in the model and adds, and
@@ -105,15 +119,7 @@ class ParametersDialog(QDialog):
             status_label = f'Cloned parameter as "{parameter_name}"'
             self.model.parameters.update(parameter_name, configuration)
 
-        # add the page
-        new_page = ParameterPage(parameter_name, self.model, self.pages)
-        self.pages.add_page(parameter_name, new_page)
-        new_page.show()
-
-        # add it to the list model
-        self.list_model.layoutAboutToBeChanged.emit()
-        self.list_model.parameter_names.append(parameter_name)
-        self.list_model.layoutChanged.emit()
+        self.register_parameter(parameter_name)
 
         # select the item
         table = self.list.table
