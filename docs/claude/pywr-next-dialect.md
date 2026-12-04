@@ -669,25 +669,6 @@ the decisions or facts that are not obvious from the diff.
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
 
-- (this commit) #159: preview of the data files of v2 tables and time series. New `model/data_preview.py` (no Qt:
-  `read_file`, `preview_table`, `preview_time_series`, `cached_preview`, `columns_of`),
-  `dialogs/next_components/data_preview_panel.py`; `NextTablesDialog`/`NextTimeSeriesDialog` set
-  `previews_data = True` and show the panel below the form, refreshed 300 ms after the path or read options change
-  (`refresh_preview`). Decisions: (1) only the first 20 rows are read (`pandas.read_csv(nrows=21)`); the row
-  count comes from counting line breaks and only below 50 MB, else `total_rows` is None; `nrows`, `chunksize`,
-  `iterator`, `skipfooter` and `engine` in `kwargs` are ignored; (2) CSV, text, Parquet (needs pyarrow), Arrow/Feather
-  and Excel are read, other types, Python-function series, placeholders, URLs and relative paths of an unsaved
-  model give a note, a missing, unreadable or empty file gives a red message, never an exception; (3) `time_col`
-  is now a `NamePickerWidget` (`COLUMN_FIELDS` in `form/schema_form.py`) whose names are the columns of the file
-  (`set_names` blocks the signals of the combo box AND its line edit, which the form also listens to, else the Save
-  button is enabled by the refresh); (4) a table is previewed with `header=None` (the lookup says which lines and
-  columns are labels): `Row`/`Both` offer the header cells after the first `cols` columns, `Col` offers the first
-  column after the first `rows` lines. This reading of the lookup is an assumption, the names are only choices;
-  (5) the `column` of a `Table` metric in `MetricWidget` is an editable combo box of the columns of the picked table
-  (`COLUMN_CHOICES`), a value that is not in the file or is a list is kept. Not done: columns for the `columns` of a
-  `TimeSeries` metric (a Column/Scenario object), previews of Python-parameter files. Tests:
-  `tests/dialects/test_next_data_preview.py` (the Parquet test is skipped without pyarrow).
-
 ## 10. Rules for every commit
 
 1. One commit per issue where possible; title ends with `(#N)`; body says what and why.
