@@ -1314,10 +1314,24 @@ class MainWindow(QMainWindow):
         """
         if kind == "node":
             self.schematic.scene.clearSelection()
-            self.schematic.select_node_by_name(name)
+            self.schematic.select_node_by_name(name, centre=True)
             return
 
         self.open_component_dialog(kind, name)
+
+    def show_local_parameters(self, node_name: str) -> None:
+        """
+        Opens the dialog of the local parameters of a pywr-next node.
+        :param node_name: The node name.
+        :return: None
+        """
+        if self.model_config.dialect.key != "next":
+            return
+        from pywr_editor.dialogs.next_components.components_dialog import (
+            open_local_parameters,
+        )
+
+        open_local_parameters(self.model_config, node_name, self)
 
     FEATURE_ACTIONS = {
         "imports": ["edit-imports"],
