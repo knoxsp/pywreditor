@@ -643,7 +643,7 @@ the decisions or facts that are not obvious from the diff.
   `editor_config`. The next successful save writes a new sidecar and drops the inline block.
   Inline data WITHOUT the marker (older editors) is unchanged: the sidecar still wins. Tests:
   `TestInlineDataNewerThanSidecar` in `tests/model/test_sidecar.py`.
-- bb4e8f8 #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
+- (this commit) #72 follow-up 2: cleared data. If the user removes ALL the editor data and the
   sidecar write fails, `write_sidecar` cannot remove the old sidecar, and `inline_editor_data`
   returned the model without a block, so the old sidecar brought the removed data back on load.
   Decision: `inline_editor_data(model, data, sidecar_exists)` writes a block with only the
@@ -654,7 +654,7 @@ the decisions or facts that are not obvious from the diff.
   fix) and `test_no_block_is_written_without_data_or_sidecar`. Comments on #71-#80 and the push
   of 770ea09 were done at the user's request on 2026-11-18; this commit is not pushed yet.
 
-- 0b0a73d Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
+- (this commit) Release notes for the tag `2.1.1-dialect-dev.7`: README rewritten for the current editor (both
   dialects, pywr-next features, dev-build note), new `screenshots/main_window.png`, and CHANGELOG.md with a
   `2.1.1-dialect-dev.7 - 2026-11-23` section that covers the pywr-next work; the old "Unreleased" section is kept
   under it as "Also in 2.1.1-dialect-dev.7" (geographic view, sidecar etc.). Decisions: (1) tag name continues the
@@ -664,36 +664,6 @@ the decisions or facts that are not obvious from the diff.
   `QT_QPA_FONTDIR=C:/Windows/Fonts` (without it Qt on Windows draws boxes for text); pywr-next positions are
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
-
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-Each issue is done on its own branch `issue-<n>-<slug>` cut from `origin/pywr-next-dialect`, with its
-own PR into `pywr-next-dialect` (not into `main`) and a Copilot review requested after the push
-(GraphQL `requestReviewsByLogin` with `botLogins: ["copilot-pull-request-reviewer[bot]"]`; the REST
-`requested_reviewers` call returns success but adds nobody). Every branch adds an entry here, so
-these entries conflict at "Next entries" when more than one PR is merged: keep all entries.
-Order: easy first (#151 PR #164, #157, #136, #129, #132, #161), then medium. Decided by the user
-2026-12-03: do not wait for review before opening the PRs. The user's global rule overrides the
-attribution trailer in rule 1 of section 10: no Co-Authored-By line, none in PR bodies either.
-
-- (this commit) #157 report what opening a pywr v1 model adjusts. `ModelConfig.load_adjustments`
-  (list of sentences) is filled by `check_missing_keys` and `migrate_legacy_positions`: sections
-  added (nodes, edges, includes, scenarios, parameters, recorders, tables, timestepper, metadata;
-  NOT the `pywr_editor` key, which every model gets), metadata values defaulted (title
-  "Untitled", description, minimum_version), nodes whose `editor_position` moved to `schematic`.
-  A new model (no file) reports nothing. `LoadAdjustmentsButton` (status bar,
-  `widgets/load_adjustments_button.py`) shows "Adjusted on opening (N)" only when there is
-  something to report; its tooltip and a click show the list and say the file is unchanged until
-  Save. Decisions: (1) a notice, not a modal prompt at open: a modal dialog would block every
-  test and script that opens a sparse model, and the user can already decline by closing and
-  choosing Discard, which leaves the file untouched (tested); (2) `has_changes` is NOT changed:
-  a sparse model still opens as modified (the #71 reload rule depends on it); the notice only
-  explains it; (3) the `includes`/`scenarios`/`nodes`/`edges` sections are listed although adding
-  them never set the change flag, because they are written on save. v2 models are not affected
-  (`check_missing_keys` is v1 only). Tests: `tests/model/test_load_adjustments.py` (10, all fail
-  without the change) and `TestLoadAdjustmentsButton` in `tests/test_main_window.py`. A window
-  test that closes a model with the change flag set blocks on the Save prompt: reset the flag
-  first.
-  Review follow-up: Copilot noted two inaccuracies: the status bar notice kept saying the file was unchanged after a save (it now reads "saved" and its text says the adjustments were written; `LoadAdjustmentsButton.mark_saved`, called from `on_save`), and an invalid legacy `editor_position` that was discarded was counted as moved (it is now reported as removed). Tests added.
 
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
