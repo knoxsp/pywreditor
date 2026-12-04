@@ -665,22 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #152 repair references to components that do not exist (pywr v1 only). `Diagnostic.reference`
-  ((kind, missing name), set for a dangling node/parameter/table/scenario reference, `path` is the location of the name).
-  New `model/repairs.py`: `similar_name` (a name that differs only by case first, else `difflib` closest match with
-  cutoff 0.6), `component_names`, `new_component` (parameter: constant 0; scenario: size 1; nodes and tables cannot be
-  created from a name alone, so only the similar-name repair is offered for them), `SetReferenceCommand` and
-  `CreateComponentCommand` (one undo step each; creating the component fixes the reference without touching it). The
-  validation dialog has a "Repair..." button, enabled for a selected row with a reference; `ask_repair` shows the
-  dangling name, the proposed name and the location before anything is applied (the buttons are "Use ...", "Create ..."
-  and Cancel); a diagnostic that is stale (the value at the path changed) is not repaired and triggers a validation;
-  validation runs again after a repair. pywr v2 diagnostics have no reference yet. Tests in `tests/test_repairs.py`.
-  Review follow-up: Repair is refused while editing is locked (a run started with the dialog open); the owner of a reference is found by its node or scenario name (`owner_name`, `locate` in `model/repairs.py`), so a diagnostic whose index now belongs to another node refreshes the validation instead of repairing, and undo/redo of `SetReferenceCommand` follow the owner after deletions and restores (and do nothing if it is gone); a target created since the validation refreshes instead of offering Create; `CreateComponentCommand` keeps the edited definition for redo, does not replace or delete a same-named component it did not create; both commands take a `refresh` callback (the components tree reload) called on redo and undo; tests in tests/test_repairs.py.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
