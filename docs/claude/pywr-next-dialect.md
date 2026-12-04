@@ -665,20 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #132 results viewer: save the plot and the plotted data. "Save image..." writes `plot.grab()` (so the
-  file is what is on screen: PNG, JPEG or BMP by extension); "Save data..." writes the ticked traces as CSV (index label
-  `date`), limited to the time range of the plot via the new `rows_in_range(frame, start, end)` in `model/results.py`.
-  While the x axis is in auto range the whole frame is saved: `viewRange()` is only refreshed when the plot is next
-  drawn, so it cannot be trusted right after a selection change. Cancelling the file dialog does nothing; nothing ticked
-  shows a message; write errors show a warning. Merge note: the exceedance branch (#129) plots probabilities on x, so
-  once both are merged `plotted_data` must not apply the x range in exceedance mode (save whole traces there).
-  Tests in `tests/test_results_export.py` (the file dialog is monkeypatched).
-  Review follow-up: Save data distinguishes an empty selection (no ticked traces) from a time range with no rows (asks the user to zoom out); test added in tests/test_results_export.py.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
