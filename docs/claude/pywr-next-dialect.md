@@ -665,19 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #128 results viewer: summarise over calendar periods. `summarise_periods(frame, period, statistic)` in
-  `model/results.py` (periods month/quarter/year via the pandas rules MS/QS/YS, so rows are labelled with the first day;
-  statistics mean/sum/min/max/median; NaN ignored and an all-missing period stays NaN, also for the sum, `min_count=1`).
-  The dialog keeps the loaded series in `raw_frame` and derives `frame` from it, so going back to the original
-  resolution never rereads a file; the "Summarise" row sits above the tabs and applies to the plot, the time series
-  table and the min/mean/max of the trace table. The ticks are kept when the summary changes. Calendar years only, no
-  water-year or custom periods. Tests in `tests/test_period_summary.py` (compared with a pandas `groupby` reference).
-  Review follow-up: the statistic selector is enabled or disabled with the period choice also when no run is loaded; a result with a single period (one row) is drawn with markers, including the envelope median, because a line of one point is invisible; tests added in tests/test_period_summary.py.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
