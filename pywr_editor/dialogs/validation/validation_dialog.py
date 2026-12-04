@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -18,6 +19,15 @@ from PySide6.QtWidgets import (
 )
 
 from pywr_editor.model import Diagnostic, PreflightWorker
+from pywr_editor.model.repairs import (
+    CREATABLE_KINDS,
+    CreateComponentCommand,
+    SetReferenceCommand,
+    component_names,
+    owner_name,
+    similar_name,
+    value_at,
+)
 from pywr_editor.utils import Logging
 
 if TYPE_CHECKING:
@@ -120,12 +130,21 @@ class ValidationDialog(QDialog):
         self.preflight_button.setVisible(
             self.model_config.dialect.supports("preflight")
         )
+        self.repair_button = QPushButton("Repair...")
+        self.repair_button.setToolTip(
+            "Point the selected reference at the most similar existing component, "
+            "or create the missing component"
+        )
+        self.repair_button.setEnabled(False)
+        self.repair_button.clicked.connect(self.on_repair)
+        self.table.itemSelectionChanged.connect(self.update_repair_button)
         self.close_button = QPushButton("Close")
         self.close_button.clicked.connect(self.close)
 
         buttons = QHBoxLayout()
         buttons.addWidget(self.show_warnings)
         buttons.addStretch()
+        buttons.addWidget(self.repair_button)
         buttons.addWidget(self.validate_button)
         buttons.addWidget(self.preflight_button)
         buttons.addWidget(self.close_button)
@@ -231,6 +250,7 @@ class ValidationDialog(QDialog):
             severity = QTableWidgetItem(SEVERITY_LABELS[diagnostic.severity])
             # keep the diagnostic with the row, which changes with the filter
             severity.setData(Qt.ItemDataRole.UserRole, diagnostic.component)
+            severity.setData(Qt.ItemDataRole.UserRole + 1, diagnostic)
             self.table.setItem(row, 0, severity)
             self.table.setItem(row, 1, QTableWidgetItem(diagnostic.message))
             self.table.setItem(row, 2, QTableWidgetItem(diagnostic.path_str))
@@ -248,6 +268,113 @@ class ValidationDialog(QDialog):
         if component:
             # noinspection PyUnresolvedReferences
             self.component_requested.emit(*component)
+
+    def selected_diagnostic(self) -> Diagnostic | None:
+        """The diagnostic of the selected row, if any."""
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return None
+        return self.table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole + 1)
+
+    @Slot()
+    def update_repair_button(self) -> None:
+        """Enables the repair button when the selected row is a missing reference."""
+        diagnostic = self.selected_diagnostic()
+        self.repair_button.setEnabled(
+            diagnostic is not None
+            and diagnostic.reference is not None
+            and not self.is_validating
+        )
+
+    def ask_repair(
+        self, diagnostic: Diagnostic, proposal: str | None, can_create: bool
+    ) -> str | None:
+        """
+        Shows the repair that would be applied, and asks the user to choose.
+        :param diagnostic: The diagnostic with the missing reference.
+        :param proposal: The most similar existing name, if any.
+        :param can_create: Whether the missing component can be created.
+        :return: "point" to use the similar name, "create" to create the component,
+        or None to cancel.
+        """
+        kind, name = diagnostic.reference
+        box = QMessageBox(self)
+        box.setWindowTitle("Repair the reference")
+        box.setIcon(QMessageBox.Icon.Question)
+        text = f'The {kind} "{name}" does not exist.'
+        if proposal is not None:
+            text += f'\nThe most similar {kind} is "{proposal}".'
+        else:
+            text += f"\nNo existing {kind} has a similar name."
+        text += f"\nLocation: {diagnostic.path_str}"
+        box.setText(text)
+        point = create = None
+        if proposal is not None:
+            point = box.addButton(
+                f'Use "{proposal}"', QMessageBox.ButtonRole.AcceptRole
+            )
+        if can_create:
+            create = box.addButton(
+                f'Create the {kind} "{name}"', QMessageBox.ButtonRole.ActionRole
+            )
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if point is not None and box.clickedButton() is point:
+            return "point"
+        if create is not None and box.clickedButton() is create:
+            return "create"
+        return None
+
+    @Slot()
+    def on_repair(self) -> None:
+        """
+        Repairs the selected reference after the user has seen the change. This is one
+        undo step. The validation is run again afterwards.
+        :return: None
+        """
+        diagnostic = self.selected_diagnostic()
+        if diagnostic is None or diagnostic.reference is None:
+            return
+        if self.app.editing_locked:
+            QMessageBox.information(
+                self,
+                "Repair the reference",
+                "The model cannot be changed while it is running.",
+            )
+            return
+        kind, name = diagnostic.reference
+        model = self.model_config.json
+        try:
+            current = value_at(model, diagnostic.path)
+        except (KeyError, IndexError, TypeError):
+            current = None
+        owner = owner_name(model, diagnostic.path)
+        component = diagnostic.component
+        owner_changed = (
+            owner is not None
+            and component is not None
+            and component[0] in ("node", "scenario")
+            and component[1] != owner
+        )
+        names = component_names(self.model_config, kind)
+        if current != name or owner_changed or name in names:
+            # the model changed since the validation: the reference is not where it
+            # was, belongs to another component, or its target exists now
+            self.validate()
+            return
+        proposal = similar_name(name, names)
+        choice = self.ask_repair(diagnostic, proposal, kind in CREATABLE_KINDS)
+        refresh = self.app.components_tree.reload
+        if choice == "point" and proposal is not None:
+            command = SetReferenceCommand(
+                self.model_config, diagnostic.path, kind, proposal, refresh
+            )
+        elif choice == "create":
+            command = CreateComponentCommand(self.model_config, kind, name, refresh)
+        else:
+            return
+        self.app.undo_stack.push(command)
+        self.validate()
 
     @property
     def is_checking(self) -> bool:
