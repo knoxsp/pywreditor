@@ -139,12 +139,15 @@ class V1Dialect(ModelDialect):
         """
         from pywr_editor.model.pywr_worker import PywrWorker
         from pywr_editor.model.results import resolve_output_dir
+        from pywr_editor.model.scenario_selection import run_model
 
         app = run_widget.app
         settings = app.editor_settings
         model_config = run_widget.model_config
+        model_dict, scenario_selection = run_model(model_config, settings.run_scenarios)
         return PywrWorker(
-            model_dict=model_config.clean_json,
+            model_dict=model_dict,
+            scenario_selection=scenario_selection,
             model_file=model_config.json_file,
             end_date=end_date,
             run_to_date=run_to_date,

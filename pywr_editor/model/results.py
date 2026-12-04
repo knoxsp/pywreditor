@@ -63,6 +63,7 @@ def export_results(
     model_file: str | Path | None = None,
     completed: bool = True,
     timestamp: datetime | None = None,
+    scenario_selection: dict | None = None,
 ) -> Path:
     """
     Saves the recorders of a (stepped) Pywr model to a new timestamped folder.
@@ -71,6 +72,8 @@ def export_results(
     :param model_file: The model JSON file, stored in the metadata.
     :param completed: Whether the run reached the end date.
     :param timestamp: The run timestamp. Default to now.
+    :param scenario_selection: The scenarios the run was restricted to, by name, as the
+    indexes that ran. Empty or None if the run used every scenario of the model.
     :return: The folder of the run.
     """
     timestamp = timestamp or datetime.now()
@@ -158,6 +161,7 @@ def export_results(
                 "pywr_version": pywr_version,
                 "recorders": len(index_rows),
                 "skipped": skipped,
+                "scenario_selection": scenario_selection or {},
             },
             fid,
             indent=2,

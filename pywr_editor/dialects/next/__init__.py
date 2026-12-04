@@ -466,6 +466,7 @@ class NextDialect(ModelDialect):
         from pywr_editor.dialects.next.runner import NextRunWorker
         from pywr_editor.dialogs.environments.install_dialog import ensure_pywr_next
         from pywr_editor.model.results import resolve_output_dir
+        from pywr_editor.model.scenario_selection import run_model
 
         environment = ensure_pywr_next("run this model", run_widget.app)
         if environment is None:
@@ -473,8 +474,10 @@ class NextDialect(ModelDialect):
         app = run_widget.app
         settings = app.editor_settings
         model_config = run_widget.model_config
+        model_dict, scenario_selection = run_model(model_config, settings.run_scenarios)
         return NextRunWorker(
-            model_dict=model_config.clean_json,
+            model_dict=model_dict,
+            scenario_selection=scenario_selection,
             model_file=model_config.json_file,
             python=str(environment.python),
             end_date=end_date,
