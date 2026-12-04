@@ -41,7 +41,10 @@ from pywr_editor.model.results import (
     choose_plot_mode,
     default_ticked,
     envelope,
+    SUMMARY_PERIODS,
+    SUMMARY_STATISTICS,
     list_runs,
+    summarise_periods,
     trace_statistics,
 )
 from pywr_editor.style import AppStylesheet
@@ -361,8 +364,34 @@ class ResultsDialog(QDialog):
         main.setStretchFactor(0, 1)
         main.setStretchFactor(1, 3)
 
+        # summary of the series over calendar periods. It applies to the plot, the
+        # time series table and the trace statistics
+        self.period_combo = QComboBox()
+        self.period_combo.addItem("Original resolution", None)
+        for period in SUMMARY_PERIODS:
+            self.period_combo.addItem(f"By {period}", period)
+        self.statistic_combo = QComboBox()
+        for statistic in SUMMARY_STATISTICS:
+            self.statistic_combo.addItem(statistic.capitalize(), statistic)
+        self.statistic_combo.setEnabled(False)
+        self.period_combo.setToolTip(
+            "Summarise every series over calendar periods. Choose the original "
+            "resolution to restore the series"
+        )
+        self.statistic_combo.setToolTip("The statistic of the values in each period")
+        summary_bar = QHBoxLayout()
+        summary_bar.addWidget(QLabel("Summarise"))
+        summary_bar.addWidget(self.period_combo)
+        summary_bar.addWidget(self.statistic_combo)
+        summary_bar.addStretch(1)
+        # noinspection PyUnresolvedReferences
+        self.period_combo.currentIndexChanged.connect(self.on_summary_changed)
+        # noinspection PyUnresolvedReferences
+        self.statistic_combo.currentIndexChanged.connect(self.on_summary_changed)
+
         layout = QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addLayout(summary_bar)
         layout.addWidget(main, 1)
 
         self.update_timer = QTimer(self)
@@ -371,6 +400,7 @@ class ResultsDialog(QDialog):
         self.update_timer.timeout.connect(self.update_selection)
         self.traces: list[Trace] = []
         self.frame = pd.DataFrame()
+        self.raw_frame = pd.DataFrame()
         self.mode = "individual"
 
         self.load_runs(select_run)
@@ -484,19 +514,15 @@ class ResultsDialog(QDialog):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self.traces = self.run.traces(names)
-            self.frame = (
+            self.raw_frame = (
                 self.run.trace_data(self.traces) if self.traces else pd.DataFrame()
             )
-            stats = (
-                trace_statistics(self.frame)
-                if self.traces
-                else pd.DataFrame(columns=["min", "mean", "max"])
-            )
+            self.frame = self.summarised_frame()
             recorder_count = len({t.recorder for t in self.traces})
             self.auto_mode = choose_plot_mode(len(self.traces), recorder_count)
             self.trace_model.set_traces(
                 self.traces,
-                stats,
+                self.frame_statistics(),
                 default_ticked(self.traces, self.effective_mode()),
             )
             self.update_values_table(names)
@@ -521,6 +547,37 @@ class ResultsDialog(QDialog):
             index="recorder", columns="scenario", values="value", sort=False
         )
         self.values_model.set_frame(table)
+
+    # summary over calendar periods --------------------------------------------
+    def summarised_frame(self) -> pd.DataFrame:
+        """The loaded series, summarised as chosen. The loaded series is not changed."""
+        return summarise_periods(
+            self.raw_frame,
+            self.period_combo.currentData(),
+            self.statistic_combo.currentData(),
+        )
+
+    def frame_statistics(self) -> pd.DataFrame:
+        if not self.traces:
+            return pd.DataFrame(columns=["min", "mean", "max"])
+        return trace_statistics(self.frame)
+
+    @Slot()
+    def on_summary_changed(self) -> None:
+        """
+        Applies the summary to the loaded series, without reading the files again.
+        The ticked traces are kept.
+        """
+        # the statistic only applies when a period is chosen, whether a run is loaded
+        self.statistic_combo.setEnabled(self.period_combo.currentData() is not None)
+        if self.run is None:
+            return
+        self.frame = self.summarised_frame()
+        self.trace_model.set_traces(
+            self.traces, self.frame_statistics(), set(self.trace_model.ticked)
+        )
+        self.update_data_table()
+        self.update_plot()
 
     # traces ---------------------------------------------------------------------
     def effective_mode(self) -> str:
@@ -627,6 +684,9 @@ class ResultsDialog(QDialog):
 
         mode = self.effective_mode()
         x = self._seconds(self.frame.index)
+        # a line needs two points: a single period (for example one year) is drawn
+        # as a marker, or nothing would be visible
+        symbol = {"symbol": "o", "symbolSize": 8} if len(x) == 1 else {}
         message = []
         if mode == "envelope":
             recorders = sorted({t.recorder for t in self.traces})
@@ -656,6 +716,9 @@ class ResultsDialog(QDialog):
                     env[50].to_numpy(),
                     pen=pg.mkPen(colour, width=3),
                     name=f"{name} (median, {len(columns)} traces)",
+                    symbolBrush=colour,
+                    symbolPen=colour,
+                    **symbol,
                 )
             message.append(
                 f"Envelope of {total} traces: median line, 25-75% and 5-95% bands."
@@ -686,6 +749,16 @@ class ResultsDialog(QDialog):
                 ),
                 name=(
                     trace.label if mode == "individual" and len(ticked) <= 20 else None
+                ),
+                **(
+                    {
+                        **symbol,
+                        "symbolBrush": pg.intColor(
+                            i, hues=max(min(len(ticked), 20), 3)
+                        ),
+                    }
+                    if symbol
+                    else {}
                 ),
             )
         if len(ticked) > 20:
