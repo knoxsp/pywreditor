@@ -3,12 +3,6 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
-## Unreleased
-
-### Added
-
-- **Help menu.** Links to the pywr v1, pywr v2 and editor documentation, with the page of the open model's format first. The start screen has a Documentation button for the same links.
-
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
