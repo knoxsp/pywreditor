@@ -3,12 +3,6 @@
 All notable changes to this project will be documented in this file.
 All issue numbers are relative to <https://github.com/pywr-editor/editor>
 
-## Unreleased
-
-### Added
-
-- **Results viewer: exceedance curves.** The plot can switch from the time series to the exceedance curve of each ticked trace (issue #129).
-
 ## 2.1.1-dialect-dev.7 - 2026-11-23
 
 Development build of the `pywr-next-dialect` branch. It adds pywr-next (pywr 2.x) support and collects everything
