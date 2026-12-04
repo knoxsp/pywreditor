@@ -321,6 +321,27 @@ def envelope(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(values.T, index=frame.index, columns=list(ENVELOPE_PERCENTILES))
 
 
+def rows_in_range(
+    frame: pd.DataFrame, start: float | None, end: float | None
+) -> pd.DataFrame:
+    """
+    Returns the rows of a time series table that are in a time range.
+    :param frame: The table, indexed by date.
+    :param start: The start of the range, in seconds since the epoch. None for no limit.
+    :param end: The end of the range, in seconds since the epoch. None for no limit.
+    :return: The rows with a date from start to end, both included.
+    """
+    if frame.empty or (start is None and end is None):
+        return frame
+    seconds = pd.DatetimeIndex(frame.index).astype("int64") / 1e9
+    keep = np.ones(len(frame), dtype=bool)
+    if start is not None:
+        keep &= seconds >= start
+    if end is not None:
+        keep &= seconds <= end
+    return frame[keep]
+
+
 def trace_statistics(frame: pd.DataFrame) -> pd.DataFrame:
     """
     Returns the minimum, mean and maximum of each trace, used to find the traces of
