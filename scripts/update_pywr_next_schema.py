@@ -39,6 +39,10 @@ def main() -> None:
         json.dumps(source, indent=2) + "\n"
     )
     print(f"Updated {SCHEMA_FILE} from pywr {pywr_version}")
+    print(
+        "Next: run `python -m pywr_editor.dialects.next.coverage` in the editor's "
+        "Python and follow docs/updating-the-pywr-next-schema.md"
+    )
 
 
 if __name__ == "__main__":

@@ -81,12 +81,69 @@ def component_from_path(
     return None if name is None else (COMPONENT_LISTS[path[1]], name)
 
 
+TYPED_LISTS = {
+    "nodes": "Node",
+    "virtual_nodes": "VirtualNode",
+    "parameters": "Parameter",
+    "tables": "DataTable",
+    "time_series": "TimeSeries",
+    "metric_sets": "MetricSet",
+    "outputs": "Output",
+}
+""" The lists of the network, with the schema definition of their items """
+
+
+def unknown_types(model: dict) -> list[Diagnostic]:
+    """
+    Finds the components of the network whose type is not in the bundled schema, such
+    as a type that a later release of pywr-next added. The schema cannot check their
+    settings, but pywr-next may well accept them: they are reported as warnings and
+    kept as they are.
+    :param model: The model dictionary.
+    :return: A warning for each component with an unknown type.
+    """
+    from pywr_editor.dialects.next.schema import bundled_schema
+
+    network = model.get("network")
+    if not isinstance(network, dict):
+        return []
+    schema = bundled_schema()
+    version = schema_info()["pywr_version"]
+    diagnostics = []
+    for key, definition in TYPED_LISTS.items():
+        known = schema.types(definition)
+        if not known:
+            continue
+        tag = schema.tag_key(definition)
+        for index, item in enumerate(_components(network, key)):
+            kind = item.get(tag) if isinstance(item, dict) else None
+            if not isinstance(kind, str) or kind in known:
+                continue
+            name = component_name(item)
+            diagnostics.append(
+                Diagnostic(
+                    severity="warning",
+                    source="schema",
+                    message=f'The {COMPONENT_LISTS[key]} "{name}" has the type '
+                    f'"{kind}", which is not in the schema of pywr-next {version} '
+                    "bundled with the editor, so its settings are not checked. It "
+                    "may come from a later release of pywr-next",
+                    path=("network", key, index, tag),
+                    component=None if name is None else (COMPONENT_LISTS[key], name),
+                )
+            )
+    return diagnostics
+
+
 def validate_schema(model: dict) -> list[Diagnostic]:
     """
     Validates the model structure against the bundled pywr-next schema.
     :param model: The model dictionary.
-    :return: The list of diagnostics.
+    :return: The list of diagnostics. A component whose type is not in the schema
+    only has a warning: the schema errors inside it would only be confusing.
     """
+    unknown = unknown_types(model)
+    skipped = {d.path[:3] for d in unknown}
     diagnostics = []
     for error in sorted(
         _validator().iter_errors(model),
@@ -94,6 +151,8 @@ def validate_schema(model: dict) -> list[Diagnostic]:
     ):
         leaf = _leaf_error(error)
         path = tuple(leaf.absolute_path)
+        if path[:3] in skipped:
+            continue
         diagnostics.append(
             Diagnostic(
                 severity="error",
@@ -103,7 +162,7 @@ def validate_schema(model: dict) -> list[Diagnostic]:
                 component=component_from_path(model, path),
             )
         )
-    return diagnostics
+    return diagnostics + unknown
 
 
 def _components(network: dict, key: str) -> list:
@@ -282,7 +341,10 @@ def network_edges(network: dict) -> list[EdgeRecord]:
     """
     return [
         EdgeRecord(
-            edge["from_node"], edge["to_node"], edge.get("from_slot"), edge.get("to_slot")
+            edge["from_node"],
+            edge["to_node"],
+            edge.get("from_slot"),
+            edge.get("to_slot"),
         )
         for edge in _components(network, "edges")
         if isinstance(edge, dict)
