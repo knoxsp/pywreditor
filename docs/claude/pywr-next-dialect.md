@@ -665,17 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #129 results viewer: exceedance charts. New `exceedance_curve(values)` in `model/results.py` (NaN
-  dropped, values sorted in decreasing order, Weibull plotting positions `i/(n+1)*100`, so no point is at 0 or 100 %).
-  The results dialog has a "Time series / Exceedance curve" combo; the exceedance view swaps the `DateAxisItem` for a
-  plain axis labelled "Exceedance probability (%)" (`PlotItem.setAxisItems`), plots one line per ticked trace
-  and disables the envelope/individual-traces combo (it only applies to time series). Tests in `tests/test_exceedance.py`.
-  Review follow-up: switching between the time series and the exceedance curve re-enables auto-range, so a zoom made on one kind of plot (dates, or percentages) no longer hides the lines of the other; test added in tests/test_exceedance.py.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
