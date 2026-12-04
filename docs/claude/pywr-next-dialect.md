@@ -665,22 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #153 run errors linked to components. New `model/error_links.py`: `find_components(text, components)`
-  finds the (kind, name) pairs of the model named in an error (a quoted name of any length, or a whole unquoted word of
-  at least 4 characters; the frames of a Python traceback are ignored, `error_lines`; names not in the model are never
-  returned) and `error_hints(text, dialect)` gives guidance for frequent v1 causes (infeasible solution, an edge with
-  the wrong number of items, split nodes with too few factors; the infeasible text `no feasible solution exists` was
-  checked by running a pywr 1.31.1 model with an unsatisfiable min_flow). `RunWidget.build_error_dialog` (split out of
-  `on_model_error`) adds the hint text and a "Go to: name (kind)" button for each component, which closes the dialog
-  and calls `show_component`. The component list reuses `SearchModel.model_data`, so it covers both dialects. The date
-  of the failed step for pywr v2 was already in the text (`runner_protocol.error_text` adds "Timestep:"), so nothing was
-  added for that. Tests in `tests/model_run/test_error_links.py`.
-  Review follow-up: the edge hint names the three-item edge as a possible cause; `show_component` centres the schematic on the node (`select_node_by_name(centre=True)`); the components an error can name come from the new light `model_components()` in `model/error_links.py` instead of `SearchModel` (no icons built); v2 local parameters are offered only when the error also names their node (`find_local_parameters`, button opens the node's local parameters through `MainWindow.show_local_parameters`), and virtual nodes are listed in a note without a button as they are not shown anywhere; tests in tests/model_run/test_error_links.py.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
