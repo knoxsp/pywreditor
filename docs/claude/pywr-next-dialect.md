@@ -665,22 +665,6 @@ the decisions or facts that are not obvious from the diff.
   `meta.position.schematic = [x, y]`; (4) the uncommitted changes to runner.py, runner_protocol.py and
   test_next_runner.py were the user's and are NOT in this commit or the tag.
 
-### Functional issues from the 2026-12-03 gap analysis (issues #127-#163)
-
-One branch and PR per issue, cut from `origin/pywr-next-dialect`. The entries of the branches merge in any order (keep all).
-
-- (this commit) #155 dependencies of a component. New `model/dependencies.py`: `dependencies(model_config, kind, name)`
-  returns what the component uses and what uses it, `used_by` and `describe` for messages. pywr v1: a string anywhere in a
-  node, parameter or recorder definition (nested definitions included) is a reference when it equals the name of a component
-  and its key allows the kind (node keys -> nodes, `table`, `scenario`, keys with "recorder" -> recorders, others ->
-  parameters); the keys `name type comment description position url` and any key ending in `func` (agg_func, ... "sum" is a
-  function, not a parameter) are skipped; a component is never its own dependency; edges are not references. pywr v2 uses
-  `dialects/next/references.find_references`. UI: "Show dependencies..." in the context menus of the components tree
-  (tables, parameters, recorders, v2 components) and of a single node on the schematic, opening `DependenciesDialog` (Uses /
-  Used by lists, double click shows the component, an unused component says so); the delete prompts (`maybe_delete_component`
-  got `used_by`, all 7 callers pass it) list up to 8 users. Renaming already rewrites the references, so the rename dialogs
-  were not changed. Not done: the delete prompt of nodes on the schematic. Tests in `tests/test_dependencies.py`.
-
 ### Next entries
 Add a row here with every new commit: hash, issue, decisions. A commit cannot contain its
 own hash, so write the entry as "(this commit)" and fill in the hash in the next commit.
