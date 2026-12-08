@@ -60,6 +60,7 @@ class TablesDialog(QDialog):
 
         # setup dialog
         self.setWindowTitle("Tables")
+        self.list.table.setAccessibleName("Tables list")
         self.setMinimumSize(1000, 750)
 
         splitter = ComponentDialogSplitter(self.list, self.pages, self.app)

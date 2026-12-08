@@ -341,17 +341,26 @@ class Color:
         """
         return self.color
 
+    @staticmethod
+    def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+        """
+        Converts a hex colour to RGB.
+        :param hex_color: The colour, for example "#3b82f6" or "#FFF".
+        :return: A tuple containing the RGB data.
+        """
+        hex_color = hex_color.lstrip("#")
+        if len(hex_color) == 3:  # for example #FFF
+            hex_color = "".join(char * 2 for char in hex_color)
+
+        return tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
+
     @property
     def rgb(self) -> tuple[int]:
         """
         Returns the color in RGB format.
         :return: A tuple containing the RGB data.
         """
-        hex_color = self.color.lstrip("#")
-        if len(hex_color) == 3:  # for example #FFF
-            hex_color = f"{hex_color}{hex_color}"
-
-        return tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
+        return self.hex_to_rgb(self.color)
 
     def rgba(self, alpha: float = 1.0) -> tuple:
         """
@@ -376,3 +385,24 @@ class Color:
         :return: The new color instance.
         """
         return Color(self.name, new_shade, self.themed)
+
+
+def contrast_ratio(first: str, second: str) -> float:
+    """
+    Returns the WCAG contrast ratio between two colours.
+    :param first: The first colour as hex, for example "#3b82f6".
+    :param second: The second colour as hex.
+    :return: The ratio, from 1 (same colour) to 21 (black on white).
+    """
+
+    def luminance(hex_color: str) -> float:
+        channels = []
+        for value in Color.hex_to_rgb(hex_color):
+            value /= 255
+            channels.append(
+                value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+            )
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+    lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)

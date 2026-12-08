@@ -64,6 +64,7 @@ class ParametersDialog(QDialog):
 
         # setup dialog
         self.setWindowTitle("Model parameters")
+        self.list.table.setAccessibleName("Model parameters list")
         self.setMinimumSize(1000, 750)
         self.setWindowModality(Qt.WindowModality.WindowModal)
 

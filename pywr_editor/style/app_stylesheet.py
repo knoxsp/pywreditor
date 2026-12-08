@@ -203,11 +203,15 @@ class AppStylesheet:
                 "padding": "4px 6px",
             },
             "QLineEdit:hover, QTextEdit:hover": {"background": Color("gray", 50).hex},
-            "QLineEdit:focus, QTextEdit:focus": {
+            "QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus": {
                 "border": f"1px solid {Color('blue', 500).hex}",
             },
             "QLineEdit:focus:hover, QTextEdit:focus:hover": {
                 "background": Theme.color("base")
+            },
+            "QCheckBox:focus, QRadioButton:focus": {
+                "border": f"1px solid {Color('blue', 500).hex}",
+                "border-radius": "3px",
             },
             "QDateEdit": {
                 "background": Theme.color("base"),
@@ -257,9 +261,12 @@ class AppStylesheet:
             },
             # PushIconButton
             "QPushButton QLabel:disabled": {"color": Color("gray", 200).hex},
+            # the border needs a 3:1 contrast with the background (WCAG 1.4.11): the
+            # padding is reduced to keep the size of the button
             "QPushButton:focus": {
                 "background-color": Color("blue", 100).hex,
-                "border": f"1px solid {Color('blue', 300).hex}",
+                "border": f"2px solid {Color('blue', 600).hex}",
+                "padding": "1px 5px",
             },
         }
 
