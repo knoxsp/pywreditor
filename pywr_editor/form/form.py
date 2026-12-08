@@ -52,6 +52,7 @@ class Form(QScrollArea):
         super().__init__(parent)
         cls_name = self.__class__.__name__
         self.setObjectName(cls_name)
+        self.setAccessibleName("Form fields")
 
         self.logger = Logging().logger(cls_name)
         self.parent = parent

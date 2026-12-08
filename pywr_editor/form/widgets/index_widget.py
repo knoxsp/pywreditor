@@ -492,6 +492,7 @@ class IndexWidget(FormWidget):
         combo_box.setEnabled(False)
         combo_box.setCurrentText("None")
         combo_box.setObjectName(index_name)
+        combo_box.setAccessibleName(f"{self.field.label}, {index_name}")
         # reconnect the Slot to enable the save button
         # noinspection PyUnresolvedReferences
         combo_box.activated.connect(self.form.on_field_changed)
