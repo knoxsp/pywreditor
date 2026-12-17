@@ -577,6 +577,7 @@ class SchematicNode(AbstractSchematicItem, QGraphicsItemGroup):
 
         self.add_style_action(context_menu, [self.name])
         self.add_metric_set_action(context_menu, [self])
+        self.add_results_action(context_menu)
 
         # locate action
         locate_action = context_menu.addAction(
@@ -643,6 +644,30 @@ class SchematicNode(AbstractSchematicItem, QGraphicsItemGroup):
 
         # noinspection PyUnresolvedReferences
         action.triggered.connect(open_dialog)
+
+    def add_results_action(self, menu: ContextualMenu) -> None:
+        """
+        Adds the action to open the saved results of the node. The action is
+        disabled, and says why, when the model has no saved results.
+        :param menu: The menu.
+        :return: None
+        """
+        app = self.view.app
+        if not self.view.model_config.dialect.supports("run-results"):
+            return
+        available = app.has_saved_results()
+        action = menu.addAction(
+            qta.icon("msc.graph-line", color=Color("gray", 500).qcolor),
+            "Open results" if available else "Open results (no results saved)",
+        )
+        action.setEnabled(available)
+        if available:
+            # noinspection PyUnresolvedReferences
+            action.triggered.connect(
+                lambda *args, name=self.name: app.open_node_results(name)
+            )
+        else:
+            action.setToolTip("Run the model and save its results to see them here")
 
     def add_style_action(self, menu: ContextualMenu, names: list[str]) -> None:
         """
