@@ -60,6 +60,7 @@ class ScenariosDialog(QDialog):
 
         # setup dialog
         self.setWindowTitle("Scenarios")
+        self.list.table.setAccessibleName("Scenarios list")
         self.setMinimumSize(1000, 750)
         splitter = ComponentDialogSplitter(self.list, self.pages, self.app)
 

@@ -133,9 +133,42 @@ def _leaf_error(error):
     # anyOf/oneOf errors do not say which branch is the closest match. The branches
     # for the wrong node or parameter type fail early (a missing property, for
     # example), while the one for the right type fails deeper in the component.
-    leaves = _leaf_errors(error)
-    deepest = max(len(leaf.absolute_path) for leaf in leaves)
-    return best_match([leaf for leaf in leaves if len(leaf.absolute_path) == deepest])
+    # When the branches fail at the same depth, the branch for the type named by the
+    # value is the closest: the other ones fail on the choice that names their type.
+    if not error.context:
+        return error
+    # the branches for the type of the value (all of them if there is none): look for
+    # the problem in each, and keep the deepest
+    branches = _plausible_branches(error) or _branches(error)
+    found = [_leaf_error(sub) for subs in branches for sub in subs]
+    deepest = max(len(leaf.absolute_path) for leaf in found)
+    return best_match([leaf for leaf in found if len(leaf.absolute_path) == deepest])
+
+
+def _branches(error) -> list[list]:
+    # the errors of each branch of a choice
+    branches: dict = {}
+    for sub in error.context or []:
+        key = sub.schema_path[0] if sub.schema_path else 0
+        branches.setdefault(key, []).append(sub)
+    return list(branches.values())
+
+
+def _plausible_branches(error) -> list[list]:
+    # the errors of each branch of a choice, without the branches that fail on the
+    # property that names their type (the value is another type): the constant or
+    # the list of types it must be, or the types it must not be (a custom type)
+    return [
+        subs
+        for subs in _branches(error)
+        if not any(
+            not sub.context
+            and sub.validator in ("const", "enum", "not")
+            and len(sub.absolute_path) == len(error.absolute_path) + 1
+            and sub.absolute_path[-1] in ("type", "format")
+            for sub in subs
+        )
+    ]
 
 
 def validate_schema(model: dict, strict: bool = True) -> list[Diagnostic]:
@@ -346,6 +379,16 @@ def validate_model(
     for i, edge in enumerate(section("edges", list)):
         if not isinstance(edge, list):
             continue
+        # pywr unpacks an edge as two items (nodes) or four (nodes and slots). Any
+        # other length cannot be loaded
+        if len(edge) not in (2, 4):
+            add(
+                "error",
+                f"The edge has {len(edge)} item{'s' if len(edge) != 1 else ''}. "
+                "An edge has two items (the source and the target node) or four "
+                "(the nodes and their slots, null when a node has no slot)",
+                ("edges", i),
+            )
         for end in edge[:2]:
             if isinstance(end, str) and end not in node_names:
                 add(
@@ -353,6 +396,9 @@ def validate_model(
                     f'The edge connects the node "{end}", which does not exist',
                     ("edges", i),
                 )
+
+    validate_connections(model_config, add)
+    validate_split_nodes(nodes, add)
 
     # references between components
     core_types = [PywrNodesData(), PywrParametersData(), PywrRecordersData()]
@@ -433,6 +479,88 @@ def validate_model(
             )
 
     return diagnostics
+
+
+# nodes that split the flow using a list of factors. pywr builds one extra slot for
+# each factor after the first, so it refuses less than two factors
+SPLIT_NODE_TYPES = ("riversplit", "riversplitwithgauge", "multisplitlink")
+
+
+def validate_split_nodes(nodes: list, add) -> None:
+    """
+    Reports the split nodes that pywr cannot load: fewer than two factors, or, for a
+    multi-split link, a number of factors that is not one more than "extra_slots".
+    pywr stops at load time with an error that names neither the node nor the
+    number of factors.
+    :param nodes: The model nodes. Items that are not dictionaries are skipped.
+    :param add: The function that adds a diagnostic: severity, message and path.
+    :return: None
+    """
+    for i, node in enumerate(nodes):
+        if not isinstance(node, dict) or not isinstance(node.get("type"), str):
+            continue
+        node_type = node["type"].lower().removesuffix("node")
+        factors = node.get("factors")
+        if node_type not in SPLIT_NODE_TYPES or not isinstance(factors, list):
+            continue
+        name = node.get("name", "")
+        if len(factors) < 2:
+            add(
+                "error",
+                f'The {node["type"]} "{name}" has {len(factors)} '
+                f"factor{'s' if len(factors) != 1 else ''}. A split needs at "
+                "least two factors, one for each output slot",
+                ("nodes", i, "factors"),
+            )
+            continue
+        # pywr uses 1 when extra_slots is omitted
+        extra_slots = node.get("extra_slots", 1)
+        if (
+            node_type == "multisplitlink"
+            and isinstance(extra_slots, int)
+            and not isinstance(extra_slots, bool)
+            and len(factors) != extra_slots + 1
+        ):
+            add(
+                "error",
+                f'The MultiSplitLink "{name}" has {len(factors)} factors and '
+                f"extra_slots is {extra_slots}"
+                f"{'' if 'extra_slots' in node else ' (the default)'}. The number of "
+                "factors must be "
+                f"extra_slots + 1 ({extra_slots + 1})",
+                ("nodes", i, "factors"),
+            )
+
+
+def validate_connections(model_config: "ModelConfig", add) -> None:
+    """
+    Reports the edges that are not allowed (into an Input, out of an Output, a
+    duplicate...) and the nodes that are on no route from a source to a sink. pywr
+    accepts the edges, which carry no flow, so they are warnings, but the editor does
+    not let the user add them. A model with no route fails when it is run.
+    :param model_config: The model configuration.
+    :param add: The function that adds a diagnostic: severity, message and path.
+    :return: None
+    """
+    from pywr_editor.model.connection_rules import find_edge_issues, find_unrouted
+
+    dialect = model_config.dialect
+    endpoints = dialect.connection_endpoints(model_config)
+    edges = model_config.edges.records()
+    for index, issue in find_edge_issues(endpoints, edges):
+        add(dialect.edge_issue_severity, issue.message, ("edges", index))
+    node_index = {
+        n.get("name"): i
+        for i, n in enumerate(model_config.nodes.get_all())
+        if isinstance(n, dict)
+    }
+    for name in find_unrouted(endpoints, edges):
+        add(
+            "warning",
+            f'The node "{name}" is not on a route from a source (an Input, a '
+            "Catchment or a Storage) to a sink (an Output or a Storage)",
+            ("nodes", node_index.get(name, 0)),
+        )
 
 
 def validate_all(model_config: "ModelConfig") -> list[Diagnostic]:

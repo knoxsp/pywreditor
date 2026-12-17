@@ -30,32 +30,54 @@
 
 
 
-Pywr editor is a user-friendly, free and open‑source graphical user interface (UI) to build and customise [pywr](https://github.com/pywr/pywr) 
-models written in [JSON-based document](https://pywr.github.io/pywr/json.html) format. 
+Pywr editor is a user-friendly, free and open‑source graphical user interface (UI) to build and customise
+[pywr](https://github.com/pywr/pywr) models. It edits both model formats:
+
+- **pywr v1** models written in the [JSON-based document](https://pywr.github.io/pywr/json.html) format
+- **pywr-next** (pywr 2.x) models, detected automatically when a model has a `network`
 
 Pywr editor provides the following features:
 
 - Full and easy customisation of model parameters, nodes, recorders, metadata, tables, imports and slots directly from the UI
-- Dynamic validation of model configuration
-- Easily run and debug your model using the toolbar actions
+- Dynamic validation of model configuration, using the bundled JSON schemas, including invalid or dead connections,
+  references to missing components and missing files
+- Easily run and debug your model using the toolbar actions (run, step, run to a date, stop) and open the results
+  in the results viewer
 - Support of custom model components
 - Interactive model schematic
-  - pan, zoom, resize, screenshotting
-  - drag, drop or delete multiple nodes at the same time
-  - connect or disconnect nodes
-  - change colour and shape of nodes
+  - pan, zoom, resize, screenshotting, snap to grid, minimap and legend
+  - drag, drop or delete multiple nodes at the same time, with undo and redo
+  - connect or disconnect nodes: only valid connections are offered
+  - change colour, size and shape of nodes
+  - automatic layout
+- Geographic view: place nodes by their coordinates on OpenStreetMap tiles, add shapefile and GeoJSON layers
+- pywr-next support
+  - forms generated from the pywr-next JSON schema for nodes, parameters, tables, time series, metric sets and outputs
+  - time domain and scenarios, and an editor for Python parameters with a dry run
+  - run pywr-next models with its runner service
+  - convert a pywr v1 model to pywr-next (File > Convert to pywr-next)
+  - pywr-next is installed in an environment managed by the editor (uv is bundled), after you agree
+  - models with several networks open read-only
 - External data support
   - Automatic parsing of external files to offer suggestions of DataFrame index and column names, and values (from CSV, Excel or HDF files)
   - Data visualisation with charts
+  - Table data editor
   - Import/export value to Excel (export requires a spreadsheet application to view the file)
+- Dark mode and a dockable components tree, node data panel and IPython console
+- The editor data (shapes, node styles, map settings) is kept in a `.pywr-editor` folder next to the model, so the
+  model file only has what pywr defines. Keep the folder with the model
 - Windows integration
   - Open JSON files directly in the editor
   - Browse recent files
   - Pin most used models in the taskbar
 
+> **Development build.** This branch (`pywr-next-dialect`) is released as pre-releases tagged
+> `2.1.1-dialect-dev.N`, see the [changelog](CHANGELOG.md).
+>
 > Note: the editor runs on Windows, Linux and macOS. The Windows-only features
 > are the taskbar jump list (recent files and tasks) and the installer. Linux and macOS
-> support is new and has had less testing than Windows: please
+> support is new and has had less testing than Windows (the macOS build is for Apple silicon only and has no lpsolve
+> solver): please
 > [report any issue](https://github.com/pywr-editor/editor/issues).
 
 # Screenshot gallery
