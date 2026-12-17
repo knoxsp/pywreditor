@@ -194,3 +194,35 @@ class TestResultsDialogSummary:
         lines = dialog.plot.listDataItems()
         assert lines
         assert all(line.opts["symbol"] is None for line in lines)
+
+    def test_the_statistic_stays_enabled_after_opening_a_run(self, qtbot, tmp_path):
+        run_dir = export_results(make_model(scenario_size=3), tmp_path / "other")
+        # the dialog opens on a folder without runs
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        dialog = ResultsDialog(output_dir=empty)
+        qtbot.addWidget(dialog)
+        assert dialog.run is None
+        self.pick(dialog.period_combo, "month")
+        # "Open other run..." selects a run folder
+        dialog.load_runs(select_run=run_dir)
+        assert dialog.run is not None
+        dialog.recorder_list.selectAll()
+        dialog.update_selection()
+        assert len(dialog.frame) == 1
+        assert dialog.period_combo.currentData() == "month"
+        assert dialog.statistic_combo.isEnabled()
+
+    def test_a_single_period_plot_has_one_marker_for_each_line(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        self.pick(dialog.period_combo, "year")
+        dialog.untick_all()
+        keys = {t.key for t in dialog.traces[:2]}
+        dialog.trace_model.set_ticked(keys)
+        dialog.on_ticks_changed()
+        lines = dialog.plot.listDataItems()
+        assert len(lines) == 2
+        for line in lines:
+            assert len(line.getData()[0]) == 1
+            assert line.opts["symbol"] == "o"
+            assert line.opts["symbolSize"] > 0
