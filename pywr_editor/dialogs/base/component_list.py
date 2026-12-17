@@ -39,6 +39,7 @@ class ComponentListView(TableView):
 
         super().__init__(model=model, proxy_model=proxy_model, parent=wrapper)
 
+        self.setAccessibleName("List of components")
         self.horizontalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(26)
         self.resizeColumnsToContents()

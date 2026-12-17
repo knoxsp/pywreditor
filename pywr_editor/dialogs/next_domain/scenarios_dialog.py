@@ -91,11 +91,14 @@ class NextScenariosDialog(QDialog):
         # groups
         self.list = QListWidget()
         self.list.setObjectName("groups_list")
+        self.list.setAccessibleName("Groups of scenarios")
         self.add_button = PushIconButton(icon="msc.add", label="Add")
         self.delete_button = PushIconButton(icon="msc.trash", label="Delete")
         self.up_button = PushIconButton(icon="msc.arrow-up", label="", small=True)
         self.down_button = PushIconButton(icon="msc.arrow-down", label="", small=True)
         self.up_button.setToolTip("Move the group up")
+        self.up_button.setAccessibleName("Move the group up")
+        self.down_button.setAccessibleName("Move the group down")
         self.down_button.setToolTip("Move the group down")
         for button, slot in (
             (self.add_button, self.on_add),
@@ -126,6 +129,7 @@ class NextScenariosDialog(QDialog):
         self.labels.setObjectName("group_labels")
         self.labels.setPlaceholderText("One label per line. Leave empty to number the scenarios")
         self.labels.setMaximumHeight(110)
+        self.labels.setAccessibleName("Labels")
         self.subset_type = QComboBox()
         self.subset_type.setObjectName("subset_type")
         for kind, label in SUBSET_LABELS.items():
@@ -136,6 +140,8 @@ class NextScenariosDialog(QDialog):
         self.slice_end.setObjectName("slice_end")
         for spin in (self.slice_start, self.slice_end):
             spin.setRange(0, 1_000_000)
+        self.slice_start.setAccessibleName("First scenario to simulate")
+        self.slice_end.setAccessibleName("End of the scenarios to simulate, not included")
         slice_page = QWidget()
         slice_layout = QHBoxLayout(slice_page)
         slice_layout.setContentsMargins(0, 0, 0, 0)
@@ -146,9 +152,11 @@ class NextScenariosDialog(QDialog):
         self.indices = QLineEdit()
         self.indices.setObjectName("subset_indices")
         self.indices.setPlaceholderText("0, 2, 3")
+        self.indices.setAccessibleName("Indices of the scenarios to simulate")
         self.subset_labels = QPlainTextEdit()
         self.subset_labels.setObjectName("subset_labels")
         self.subset_labels.setPlaceholderText("One of the labels of the group per line")
+        self.subset_labels.setAccessibleName("Labels of the scenarios to simulate")
         self.subset_labels.setMaximumHeight(80)
         indices_page = QWidget()
         indices_layout = QVBoxLayout(indices_page)
@@ -173,6 +181,7 @@ class NextScenariosDialog(QDialog):
         self.use_combinations = QCheckBox("Only simulate these combinations of scenarios")
         self.use_combinations.setObjectName("use_combinations")
         self.combinations = QTableWidget(0, 0)
+        self.combinations.setAccessibleName("Scenario combinations")
         self.combinations.setObjectName("combinations_table")
         self.add_combination_button = PushIconButton(icon="msc.add", label="Add a row")
         self.remove_combination_button = PushIconButton(icon="msc.trash", label="Delete the row")
@@ -202,6 +211,7 @@ class NextScenariosDialog(QDialog):
         combinations_layout.addLayout(combination_buttons)
 
         self.tabs = QTabWidget()
+        self.tabs.setAccessibleName("Scenario group settings")
         self.tabs.addTab(group_widget, "Group")
         self.tabs.addTab(combinations_widget, "Combinations")
 

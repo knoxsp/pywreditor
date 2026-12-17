@@ -69,10 +69,12 @@ class NextComponentsDialog(QDialog):
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("Filter by name or type")
         self.filter.setClearButtonEnabled(True)
+        self.filter.setAccessibleName(f"Filter the {self.title.lower()}")
         # noinspection PyUnresolvedReferences
         self.filter.textChanged.connect(self.apply_filter)
         self.list = QListWidget()
         self.list.setObjectName("components_list")
+        self.list.setAccessibleName(f"{self.title} list")
         # noinspection PyUnresolvedReferences
         self.list.currentItemChanged.connect(self.on_selection_changed)
 
