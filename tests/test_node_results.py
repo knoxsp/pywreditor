@@ -251,3 +251,68 @@ class TestResultsOfNode:
         assert sorted(selected) == ["in (Inflow)", "in (Outflow)"]
         assert dialog.show_recorders(selected) == 2
         assert sorted(dialog.selected_recorders()) == ["in (Inflow)", "in (Outflow)"]
+
+
+class TestOpenNodeResultsInNext:
+    """The results of a pywr-next run are named after the nodes, not the recorders."""
+
+    WIDE = (
+        "node,input1,input1,link1\n"
+        "attribute,Outflow,Inflow,Outflow\n"
+        "simulation_id,0,0,0\n"
+        "label,a,a,a\n"
+        "2021-01-01T00:00:00,1,2,3\n"
+        "2021-01-02T00:00:00,1,2,3\n"
+    )
+
+    @pytest.fixture
+    def next_window(self, qtbot, tmp_path):
+        import shutil
+
+        from pywr_editor import MainWindow
+        from tests.utils import model_path
+
+        file = tmp_path / "model.json"
+        shutil.copy(model_path() / "pywr_next" / "time-series.json", file)
+        window = MainWindow(str(file))
+        window.hide()
+        window.model_config.reset_change_flag()
+        yield window
+        window.model_config.reset_change_flag()
+        window.close()
+
+    @staticmethod
+    def add_next_run(window, tmp_path):
+        from pywr_editor.dialects.next import results
+
+        run_dir = tmp_path / "outputs" / "20240101_000000"
+        run_dir.mkdir(parents=True)
+        (run_dir / results.WIDE_FILE).write_text(TestOpenNodeResultsInNext.WIDE)
+        assert results.convert_run(run_dir, window.model_config.json, completed=True)
+
+    def test_all_the_attributes_of_a_node_are_selected(self, next_window, tmp_path):
+        self.add_next_run(next_window, tmp_path)
+        dialog = next_window.open_node_results("input1")
+        names = dialog.run.recorder_names
+        # a node with several attributes has no entry named after the node alone
+        assert "input1" not in names
+        assert sorted(dialog.selected_recorders()) == [
+            "input1 (Inflow)",
+            "input1 (Outflow)",
+        ]
+        assert len(dialog.ticked_traces()) == 2
+        dialog.close()
+
+    def test_a_node_with_one_attribute_is_selected_by_its_name(
+        self, next_window, tmp_path
+    ):
+        self.add_next_run(next_window, tmp_path)
+        dialog = next_window.open_node_results("link1")
+        assert dialog.selected_recorders() == ["link1"]
+        dialog.close()
+
+    def test_a_node_without_results_selects_nothing(self, next_window, tmp_path):
+        self.add_next_run(next_window, tmp_path)
+        dialog = next_window.open_node_results("input2")
+        assert dialog.selected_recorders() == []
+        dialog.close()
