@@ -1,8 +1,7 @@
 from typing import TYPE_CHECKING
 
-from PySide6.QtGui import QUndoCommand
-
 from pywr_editor.model import NodeConfig
+from pywr_editor.model.undo import ModelUndoCommand, tracked
 from pywr_editor.utils import Logging
 
 from ..node import SchematicNode
@@ -12,7 +11,7 @@ if TYPE_CHECKING:
     from pywr_editor.schematic import AbstractSchematicItem, Schematic
 
 
-class MoveItemCommand(QUndoCommand):
+class MoveItemCommand(ModelUndoCommand):
     """
     Undo command used to undo/redo position change of schematic items (nodes, edges
     and shapes).
@@ -69,6 +68,7 @@ class MoveItemCommand(QUndoCommand):
         else:
             self.model_config.nodes.set_position(node_name=name, position=position)
 
+    @tracked
     def redo(self) -> None:
         """
         Saves the position of the moved nodes.
@@ -76,62 +76,67 @@ class MoveItemCommand(QUndoCommand):
         """
         # items are moved for the first time
         if not self.updated_positions:
-            for config in self.moved_item_configs:
-                if isinstance(config, NodeConfig):
-                    item = self.schematic.node_items[config.name]
-                else:
-                    item = self.schematic.shape_items[config.id]
+            # one change for all the items
+            with self.model_config.batch():
+                for config in self.moved_item_configs:
+                    if isinstance(config, NodeConfig):
+                        item = self.schematic.node_items[config.name]
+                    else:
+                        item = self.schematic.shape_items[config.id]
 
-                is_geo_node = self.is_geo_view and isinstance(config, NodeConfig)
-                self.prev_positions.append(
-                    item.prev_geographic if is_geo_node else item.prev_position
-                )
+                    is_geo_node = self.is_geo_view and isinstance(config, NodeConfig)
+                    self.prev_positions.append(
+                        item.prev_geographic if is_geo_node else item.prev_position
+                    )
 
-                # store the new positions of any selected nodes as long as the
-                # items were moved
-                item.save_position_if_moved()
-                self.updated_positions.append(
-                    item.prev_geographic if is_geo_node else item.position
-                )
+                    # store the new positions of any selected nodes as long as the
+                    # items were moved
+                    item.save_position_if_moved()
+                    self.updated_positions.append(
+                        item.prev_geographic if is_geo_node else item.position
+                    )
             self.logger.debug(f"Moved {len(self.moved_item_configs)} items")
         # redo position after undo
         else:
-            for item_config, position in zip(
-                self.moved_item_configs, self.updated_positions
-            ):
-                if isinstance(item_config, NodeConfig):
-                    self.set_node_position(item_config.name, position)
-                    self.logger.debug(
-                        f"Moved node '{item_config.name}' back to {position}"
-                    )
-                else:
-                    self.model_config.shapes.set_position(
-                        shape_id=item_config.id, position=position
-                    )
-                    self.logger.debug(
-                        f"Moved shape '{item_config.id}' back to {position}"
-                    )
+            with self.model_config.batch():
+                for item_config, position in zip(
+                    self.moved_item_configs, self.updated_positions
+                ):
+                    if isinstance(item_config, NodeConfig):
+                        self.set_node_position(item_config.name, position)
+                        self.logger.debug(
+                            f"Moved node '{item_config.name}' back to {position}"
+                        )
+                    else:
+                        self.model_config.shapes.set_position(
+                            shape_id=item_config.id, position=position
+                        )
+                        self.logger.debug(
+                            f"Moved shape '{item_config.id}' back to {position}"
+                        )
             self.schematic.reload()
 
+    @tracked
     def undo(self) -> None:
         """
         Restores the previous position.
         :return: None
         """
-        for item_config, prev_position in zip(
-            self.moved_item_configs, self.prev_positions
-        ):
-            if isinstance(item_config, NodeConfig):
-                self.set_node_position(item_config.name, prev_position)
-                self.logger.debug(
-                    f"Restored position '{item_config.name}' to {prev_position}"
-                )
-            else:
-                self.model_config.shapes.set_position(
-                    shape_id=item_config.id, position=prev_position
-                )
-                self.logger.debug(
-                    f"Restored position '{item_config.id}' to {prev_position}"
-                )
+        with self.model_config.batch():
+            for item_config, prev_position in zip(
+                self.moved_item_configs, self.prev_positions
+            ):
+                if isinstance(item_config, NodeConfig):
+                    self.set_node_position(item_config.name, prev_position)
+                    self.logger.debug(
+                        f"Restored position '{item_config.name}' to {prev_position}"
+                    )
+                else:
+                    self.model_config.shapes.set_position(
+                        shape_id=item_config.id, position=prev_position
+                    )
+                    self.logger.debug(
+                        f"Restored position '{item_config.id}' to {prev_position}"
+                    )
 
         self.schematic.reload()

@@ -1,14 +1,13 @@
 from typing import TYPE_CHECKING
 
-from PySide6.QtGui import QUndoCommand
-
 from pywr_editor.model.constants import UNCHANGED
+from pywr_editor.model.undo import ModelUndoCommand, tracked
 
 if TYPE_CHECKING:
     from pywr_editor.schematic import Schematic
 
 
-class SetNodeStyleCommand(QUndoCommand):
+class SetNodeStyleCommand(ModelUndoCommand):
     """
     Undo command used to undo/redo the colour and size of one or more nodes.
     """
@@ -47,21 +46,25 @@ class SetNodeStyleCommand(QUndoCommand):
         :param styles: The (colour, size) by node name.
         :return: None
         """
-        for name, (color, size) in styles.items():
-            self.model_config.nodes.set_node_style(name, color=color, size=size)
-            item = self.schematic.node_items.get(name)
-            if item is not None:
-                item.apply_style()
-        self.model_config.has_changed()
+        # one change for all the nodes
+        with self.model_config.batch():
+            for name, (color, size) in styles.items():
+                self.model_config.nodes.set_node_style(name, color=color, size=size)
+                item = self.schematic.node_items.get(name)
+                if item is not None:
+                    item.apply_style()
+            self.model_config.has_changed()
 
+    @tracked
     def redo(self) -> None:
         self.apply({name: (self.color, self.size) for name in self.prev})
 
+    @tracked
     def undo(self) -> None:
         self.apply(self.prev)
 
 
-class SetNodeTypeStyleCommand(QUndoCommand):
+class SetNodeTypeStyleCommand(ModelUndoCommand):
     """
     Undo command used to undo/redo the colour and size of a node type.
     """
@@ -96,8 +99,10 @@ class SetNodeTypeStyleCommand(QUndoCommand):
             if item.model_node.type == self.node_type:
                 item.apply_style()
 
+    @tracked
     def redo(self) -> None:
         self.apply(self.color, self.size)
 
+    @tracked
     def undo(self) -> None:
         self.apply(self.prev_color, self.prev_size)
