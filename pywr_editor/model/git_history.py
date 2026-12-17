@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -98,7 +99,11 @@ class GitHistory:
 
     @staticmethod
     def _run(
-        folder: Path, *args: str, binary: bool = False, check: bool = True
+        folder: Path,
+        *args: str,
+        binary: bool = False,
+        check: bool = True,
+        env: dict[str, str] | None = None,
     ) -> str | bytes:
         """
         Runs a git command.
@@ -106,12 +111,13 @@ class GitHistory:
         :param args: The git arguments.
         :param binary: Whether to return the output as bytes.
         :param check: Whether to raise an error if git fails.
+        :param env: The environment variables to add. Optional.
         :return: The output of the command, or an empty output if it failed and check
         is False.
         """
         # the paths are given to git as they are, and the output does not depend on the
         # language of the user
-        env = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"}
+        env = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", **(env or {})}
         try:
             result = subprocess.run(
                 ["git", "--literal-pathspecs", "-C", str(folder), *args],
@@ -128,8 +134,14 @@ class GitHistory:
             return b"" if binary else ""
         return result.stdout if binary else result.stdout.decode("utf-8", "replace")
 
-    def _git(self, *args: str, binary: bool = False, check: bool = True):
-        return self._run(self.repo_root, *args, binary=binary, check=check)
+    def _git(
+        self,
+        *args: str,
+        binary: bool = False,
+        check: bool = True,
+        env: dict[str, str] | None = None,
+    ):
+        return self._run(self.repo_root, *args, binary=binary, check=check, env=env)
 
     @property
     def _paths(self) -> list[str]:
@@ -348,9 +360,26 @@ class GitHistory:
         """
         if not self.has_uncommitted_files():
             raise GitError("There are no uncommitted changes to stash")
+        # stashing a model that is not in a commit would remove the file, as it is
+        # returned to its last version
+        if not self._exists("HEAD", self.model_path):
+            raise GitError(
+                "The model is not in a commit yet, so it cannot be stashed. Commit "
+                "the model first"
+            )
         message = f"{self._stash_prefix} {note.strip() or 'changes'}"
-        # --all includes the files that git ignores
-        self._git("stash", "push", "--all", "-m", message, "--", *self._existing_paths)
+        paths = self._existing_paths
+        # git stashes the whole index, even when the stash is limited to some files,
+        # and applying the stash would add the changes staged in other files to the
+        # working tree. The stash is made with an index that only has the last commit,
+        # so that it only has the files of the model
+        with tempfile.TemporaryDirectory() as folder:
+            index = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
+            self._git("read-tree", "HEAD", env=index)
+            # --all includes the files that git ignores
+            self._git("stash", "push", "--all", "-m", message, "--", *paths, env=index)
+        # the real index is not changed by the stash: the files are not staged anymore
+        self._git("reset", "-q", "--", *paths, check=False)
 
     def _stash_ref(self, stash: Stash) -> str:
         """Finds the current reference of a stash, which changes with new stashes."""

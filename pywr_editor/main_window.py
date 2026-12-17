@@ -1134,12 +1134,17 @@ class MainWindow(QMainWindow):
         :return: None
         """
         # the editor data (shapes, node styles, GIS layers, ...) is in "pywr_editor"
+        if "pywr_editor" in sections:
+            # the size of the schematic bounds can be one of the changes
+            self.schematic.sync_size()
         if sections & {"nodes", "edges", "pywr_editor"}:
             self.schematic.reload()
         if "pywr_editor" in sections:
             self.schematic.refresh_gis_layers()
         if sections & {"metadata", "pywr_editor"}:
             self.sync_crs()
+        if "pywr_editor" in sections:
+            self.map_settings.show_stored_basemap()
         if "includes" in sections:
             # the custom classes the library shows depend on the imports
             panel = self.findChild(LibraryPanel)

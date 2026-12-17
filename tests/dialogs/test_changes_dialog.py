@@ -1,3 +1,5 @@
+import pytest
+
 from pywr_editor import MainWindow
 from pywr_editor.dialogs import ChangesDialog
 from pywr_editor.model import ModelConfig
@@ -102,6 +104,9 @@ class TestChangesDialogGit:
     def make_repo(tmp_path):
         import shutil
 
+        # git is optional
+        if shutil.which("git") is None:
+            pytest.skip("git is missing")
         from tests.model.test_git_history import commit, git
 
         git(tmp_path, "init", "-q")
@@ -211,6 +216,43 @@ class TestChangesDialogGit:
         item.setExpanded(True)
         assert item.childCount() == 1
         assert "timestepper.start" in item.child(0).text(3)
+
+    def test_a_model_that_is_not_committed_is_not_stashed(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        import shutil
+
+        from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+        from tests.model.test_git_history import commit, git
+
+        if shutil.which("git") is None:
+            pytest.skip("git is missing")
+        git(tmp_path, "init", "-q")
+        (tmp_path / "README").write_text("readme")
+        commit(tmp_path, "readme")
+        # the model is in the repository, but not in a commit
+        file = tmp_path / "model.json"
+        shutil.copy(resolve_model_path("model_1.json"), file)
+
+        reopened, errors = [], []
+        dialog = ChangesDialog(
+            model_config=ModelConfig(str(file)),
+            prepare=lambda: True,
+            reopen=lambda: reopened.append(1),
+        )
+        qtbot.addWidget(dialog)
+        monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("note", True))
+        monkeypatch.setattr(
+            QMessageBox, "critical", lambda *args: errors.append(args[2])
+        )
+        history_tab = dialog.git_tabs[0]
+        history_tab.refresh()
+        history_tab.stash()
+        # the file is not removed, and the editor does not try to open it again
+        assert file.exists()
+        assert reopened == []
+        assert len(errors) == 1 and "not in a commit" in errors[0]
 
     def test_cancelled_by_prepare(self, qtbot, tmp_path, monkeypatch):
         from PySide6.QtWidgets import QMessageBox

@@ -108,6 +108,35 @@ class TestPatch:
             apply_changes(model, changes)
         assert model == {"nodes": [{"name": "A", "v": 2}]}
 
+    @pytest.mark.parametrize("field", ["name", "id"])
+    def test_an_existing_name_is_not_inserted_again(self, field):
+        old = {"items": [{field: "A", "v": 1}, {field: "B"}]}
+        new = {"items": [{field: "B"}]}
+        changes = list(diff(old, new))
+        # undo the removal of A, when the model has an A already
+        for existing in ({field: "A", "v": 1}, {field: "A", "v": 5}):
+            model = {"items": [{field: "B"}, existing]}
+            before = copy.deepcopy(model)
+            with pytest.raises(PatchError, match="already"):
+                apply_changes(model, changes, reverse=True)
+            assert model == before
+
+        # the same applies to the redo of an addition
+        added = list(diff(new, old))
+        model = {"items": [{field: "A"}, {field: "B"}]}
+        with pytest.raises(PatchError, match="already"):
+            apply_changes(model, added)
+        assert model == {"items": [{field: "A"}, {field: "B"}]}
+
+    def test_equal_items_without_a_name_can_be_inserted_again(self):
+        # the edges are identified by their content, and can be repeated
+        old = {"edges": [["A", "B"], ["A", "B"], ["B", "C"]]}
+        new = {"edges": [["A", "B"], ["B", "C"]]}
+        changes = list(diff(old, new))
+        model = copy.deepcopy(new)
+        apply_changes(model, changes, reverse=True)
+        assert model == old
+
     def test_the_order_must_be_the_recorded_one(self):
         old = {"nodes": [{"name": "A"}, {"name": "B"}, {"name": "C"}]}
         new = {"nodes": [{"name": "C"}, {"name": "A"}, {"name": "B"}]}

@@ -73,23 +73,27 @@ class DeleteItemCommand(ModelUndoCommand):
 
         self.deleted_edges = []  # store the deleted edges
         self.deleted_node_configs = []  # always empty this after undo
-        for node_name in self.deleted_node_names:
-            node_config = self.model_config.nodes.config(node_name, as_dict=False)
-            self.deleted_node_configs.append(node_config)
-
-            model_edges = self.schematic.delete_node(node_name)
-            self.deleted_edges += model_edges
-            self.logger.debug(f"Deleted node with config: {node_config.props}")
-        self.logger.debug(f"Deleted edges: {self.deleted_edges}")
-
-        # delete shapes
         self.deleted_shape_configs = []  # always empty this after redo
-        for shape_id in self.deleted_shape_ids:
-            shape_config = self.model_config.shapes.find(shape_id)
-            self.deleted_shape_configs.append(shape_config)
+        # one change for all the items
+        with self.model_config.batch():
+            for node_name in self.deleted_node_names:
+                node_config = self.model_config.nodes.config(node_name, as_dict=False)
+                self.deleted_node_configs.append(node_config)
 
-            self.schematic.delete_shape(shape_config.id)
-            self.logger.debug(f"Deleted shape with config: {shape_config.shape_dict}")
+                model_edges = self.schematic.delete_node(node_name)
+                self.deleted_edges += model_edges
+                self.logger.debug(f"Deleted node with config: {node_config.props}")
+            self.logger.debug(f"Deleted edges: {self.deleted_edges}")
+
+            # delete shapes
+            for shape_id in self.deleted_shape_ids:
+                shape_config = self.model_config.shapes.find(shape_id)
+                self.deleted_shape_configs.append(shape_config)
+
+                self.schematic.delete_shape(shape_config.id)
+                self.logger.debug(
+                    f"Deleted shape with config: {shape_config.shape_dict}"
+                )
 
         # status message
         edges_count = len(self.deleted_edges)
@@ -123,25 +127,27 @@ class DeleteItemCommand(ModelUndoCommand):
         Restores the deleted nodes, edges and shapes into the schematic.
         :return: None
         """
-        # add nodes
-        for node_config in self.deleted_node_configs:
-            self.model_config.nodes.add(node_config.props)
-            self.logger.debug(f"Restored node config: {node_config.props}")
-
-        # add edges
         restored_edges = 0
-        for edge in self.deleted_edges:
-            # check that the edge is still valid
-            if self.model_config.edges.add(*edge):
-                self.logger.debug(f"Restored edge: {edge}")
-                restored_edges += 1
+        # one change for all the items
+        with self.model_config.batch():
+            # add nodes
+            for node_config in self.deleted_node_configs:
+                self.model_config.nodes.add(node_config.props)
+                self.logger.debug(f"Restored node config: {node_config.props}")
 
-        # add shapes
-        for shape_config in self.deleted_shape_configs:
-            self.model_config.shapes.update(
-                shape_id=shape_config.id, shape_dict=shape_config.shape_dict
-            )
-            self.logger.debug(f"Added shape with config: {shape_config}")
+            # add edges
+            for edge in self.deleted_edges:
+                # check that the edge is still valid
+                if self.model_config.edges.add(*edge):
+                    self.logger.debug(f"Restored edge: {edge}")
+                    restored_edges += 1
+
+            # add shapes
+            for shape_config in self.deleted_shape_configs:
+                self.model_config.shapes.update(
+                    shape_id=shape_config.id, shape_dict=shape_config.shape_dict
+                )
+                self.logger.debug(f"Added shape with config: {shape_config}")
 
         # emit the status message
         item_count = len(self.deleted_node_configs) + len(self.deleted_shape_configs)

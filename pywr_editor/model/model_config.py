@@ -638,6 +638,21 @@ class ModelConfig(QObject):
             )
             return default_schematic_size
 
+    @property
+    def stored_schematic_size(self) -> list[float]:
+        """
+        Gets the size of the schematic for reading, without changing the model.
+        :return: The schematic size from the model config file. If not available or
+        invalid, a copy of the default size is returned and the model is not changed
+        (unlike schematic_size).
+        """
+        size = self.json.get(Constants.EDITOR_CONFIG_KEY.value, {}).get(
+            Constants.SCHEMATIC_SIZE_KEY.value
+        )
+        if isinstance(size, list) and len(size) == 2:
+            return size
+        return list(Constants.DEFAULT_SCHEMATIC_SIZE.value)
+
     def update_schematic_size(self, size: list[float]) -> None:
         """
         Sets the schematic size in the model config file.

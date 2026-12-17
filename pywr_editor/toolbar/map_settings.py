@@ -118,6 +118,19 @@ class MapSettings(QWidget):
         self.crs_field.blockSignals(False)
         self.update_crs_message()
 
+    def show_stored_basemap(self) -> None:
+        """
+        Shows the basemap setting stored in the model, e.g. after an undo. The model
+        is not changed.
+        :return: None
+        """
+        show_basemap = self.model_config.map_config.get("show_basemap", True)
+        show_basemap = show_basemap if isinstance(show_basemap, bool) else True
+        self.basemap.blockSignals(True)
+        self.basemap.setChecked(show_basemap)
+        self.basemap.blockSignals(False)
+        self.schematic.tile_layer.set_basemap_visible(show_basemap)
+
     @Slot(bool)
     def on_geo_view_toggled(self, checked: bool) -> None:
         """

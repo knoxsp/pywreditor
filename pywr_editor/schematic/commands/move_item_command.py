@@ -76,23 +76,25 @@ class MoveItemCommand(ModelUndoCommand):
         """
         # items are moved for the first time
         if not self.updated_positions:
-            for config in self.moved_item_configs:
-                if isinstance(config, NodeConfig):
-                    item = self.schematic.node_items[config.name]
-                else:
-                    item = self.schematic.shape_items[config.id]
+            # one change for all the items
+            with self.model_config.batch():
+                for config in self.moved_item_configs:
+                    if isinstance(config, NodeConfig):
+                        item = self.schematic.node_items[config.name]
+                    else:
+                        item = self.schematic.shape_items[config.id]
 
-                is_geo_node = self.is_geo_view and isinstance(config, NodeConfig)
-                self.prev_positions.append(
-                    item.prev_geographic if is_geo_node else item.prev_position
-                )
+                    is_geo_node = self.is_geo_view and isinstance(config, NodeConfig)
+                    self.prev_positions.append(
+                        item.prev_geographic if is_geo_node else item.prev_position
+                    )
 
-                # store the new positions of any selected nodes as long as the
-                # items were moved
-                item.save_position_if_moved()
-                self.updated_positions.append(
-                    item.prev_geographic if is_geo_node else item.position
-                )
+                    # store the new positions of any selected nodes as long as the
+                    # items were moved
+                    item.save_position_if_moved()
+                    self.updated_positions.append(
+                        item.prev_geographic if is_geo_node else item.position
+                    )
             self.logger.debug(f"Moved {len(self.moved_item_configs)} items")
         # redo position after undo
         else:

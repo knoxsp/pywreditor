@@ -978,6 +978,17 @@ class Schematic(QGraphicsView):
             self.schematic_height + margin * 2,
         )
 
+    def sync_size(self) -> None:
+        """
+        Uses the schematic size stored in the model, e.g. after a resize was undone.
+        The model is not changed. The scene is drawn again by reload().
+        :return: None
+        """
+        self.schematic_width, self.schematic_height = (
+            self.model_config.stored_schematic_size
+        )
+        self.update_scene_size()
+
     def update_size(self) -> None:
         """
         Updates the schematic size.

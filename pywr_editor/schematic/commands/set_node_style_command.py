@@ -46,12 +46,14 @@ class SetNodeStyleCommand(ModelUndoCommand):
         :param styles: The (colour, size) by node name.
         :return: None
         """
-        for name, (color, size) in styles.items():
-            self.model_config.nodes.set_node_style(name, color=color, size=size)
-            item = self.schematic.node_items.get(name)
-            if item is not None:
-                item.apply_style()
-        self.model_config.has_changed()
+        # one change for all the nodes
+        with self.model_config.batch():
+            for name, (color, size) in styles.items():
+                self.model_config.nodes.set_node_style(name, color=color, size=size)
+                item = self.schematic.node_items.get(name)
+                if item is not None:
+                    item.apply_style()
+            self.model_config.has_changed()
 
     @tracked
     def redo(self) -> None:

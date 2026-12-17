@@ -25,6 +25,15 @@ from pywr_editor.model.change_log import (
 """
 
 
+VIEW_SETTINGS: tuple[tuple[str, ...], ...] = (("pywr_editor", "map", "show_basemap"),)
+"""
+ The settings of the view that are changed without an undo step (see untracked()), but
+ are logged. A dictionary that was added or removed by an edit, e.g. the map section
+ added by the first GIS layer, can contain them with a value that was changed after
+ the edit. They are not compared when the edit is undone or done again.
+"""
+
+
 class PatchError(Exception):
     """Raised when the changes do not match the model, e.g. a node is missing."""
 
@@ -65,6 +74,26 @@ def _resolve(model: Any, path: tuple) -> Any:
     return value
 
 
+def _without_view_settings(path: tuple, value: Any) -> Any:
+    """
+    Returns a value without the settings of the view it contains.
+    :param path: The path of the value in the model.
+    :param value: The value.
+    :return: The value, or a copy without the settings.
+    """
+    names = tuple(str(item) for item in path)
+    for setting in VIEW_SETTINGS:
+        rest = setting[len(names) :]
+        if rest and setting[: len(names)] == names:
+            value = copy.deepcopy(value)
+            container = value
+            for key in rest[:-1]:
+                container = container.get(key) if isinstance(container, dict) else None
+            if isinstance(container, dict):
+                container.pop(rest[-1], None)
+    return value
+
+
 def _check_value(change: Change, current: Any, expected: Any) -> None:
     """
     Checks that a value of the model is the one the change expects. The type is
@@ -74,7 +103,11 @@ def _check_value(change: Change, current: Any, expected: Any) -> None:
     :param expected: The value that the model had when the change was made.
     :return: None
     """
-    if expected is not _MISSING and _canonical(current) != _canonical(expected):
+    if expected is _MISSING:
+        return
+    current = _without_view_settings(change.path, current)
+    expected = _without_view_settings(change.path, expected)
+    if _canonical(current) != _canonical(expected):
         raise PatchError(
             f"{change.path_text} is {format_value(current)} instead of "
             f"{format_value(expected)}"
@@ -111,6 +144,13 @@ def _insert(model: Any, change: Change, value: Any) -> None:
         parent.clear()
         parent.update(items)
     elif isinstance(parent, list) and isinstance(key, ByKey):
+        # the items identified by their name or id are unique. The items identified
+        # by their content (e.g. edges) can be repeated
+        if key.field is not None and any(
+            isinstance(item, dict) and item.get(key.field) == str(key)
+            for item in parent
+        ):
+            raise PatchError(f"{change.path_text} already exists in the model")
         position = (
             len(parent) if change.index is None else min(change.index, len(parent))
         )

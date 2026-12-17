@@ -174,6 +174,59 @@ class TestGitHistory:
         found.drop_stash(stashes[0])
         assert found.stashes() == []
 
+    def test_a_model_that_is_not_committed_cannot_be_stashed(self, tmp_path):
+        # the repository has a commit, but the model is not in it
+        (tmp_path / "README").write_text("readme")
+        git(tmp_path, "init", "-q")
+        commit(tmp_path, "readme")
+        write(tmp_path, [{"name": "A", "type": "input", "max_flow": 1}])
+        found = history(tmp_path)
+        model = tmp_path / "sub" / "model.json"
+        for staged in (False, True):
+            if staged:
+                git(tmp_path, "add", "sub/model.json")
+            assert found.has_uncommitted_files()
+            # stashing would remove the file, which cannot be opened again
+            with pytest.raises(GitError, match="not in a commit"):
+                found.stash("untracked")
+            assert model.exists()
+            assert found.stashes() == []
+
+    def test_stash_does_not_include_the_staged_files_of_others(self, repo):
+        found = history(repo)
+        readme = repo / "README"
+        readme.write_text("one")
+        commit(repo, "readme")
+        write(
+            repo,
+            [{"name": "A", "type": "input", "max_flow": 9}],
+            sidecar={"shapes": [{"id": "new"}]},
+        )
+        # an unrelated change that is staged, and the model is staged as well
+        readme.write_text("two")
+        git(repo, "add", "README", "sub/model.json")
+        found.stash("model only")
+
+        assert git(repo, "status", "--porcelain", "--", "sub").strip() == ""
+        # the files of the other work are left as they are
+        assert readme.read_text() == "two"
+        assert git(repo, "diff", "--cached", "--name-only").split() == ["README"]
+        stash = found.stashes()[0]
+        files = git(repo, "stash", "show", "--include-untracked", "--name-only")
+        assert sorted(files.split()) == [
+            "sub/.pywr-editor/model.json.json",
+            "sub/model.json",
+        ]
+
+        # applying the stash does not bring back the unrelated change
+        readme.write_text("one")
+        git(repo, "reset", "-q", "--", "README")
+        found.apply_stash(stash)
+        assert readme.read_text() == "one"
+        assert git(repo, "status", "--porcelain", "--", "README").strip() == ""
+        model = json.loads((repo / "sub" / "model.json").read_text())
+        assert model["nodes"][0]["max_flow"] == 9
+
     def test_stash_of_untracked_sidecar_is_recoverable(self, repo):
         found = history(repo)
         # remove the sidecar from the repository, keep an edited file on disk
