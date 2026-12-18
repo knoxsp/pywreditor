@@ -1,3 +1,5 @@
+import json
+
 from functools import partial
 
 import pytest
@@ -77,3 +79,64 @@ class TestMainWindow:
                     found_generic_custom = True
         assert found_imported is True
         assert found_generic_custom is True
+
+
+class TestLoadAdjustmentsButton:
+    @staticmethod
+    def button(window):
+        from pywr_editor.widgets.load_adjustments_button import LoadAdjustmentsButton
+
+        return window.statusBar().findChild(LoadAdjustmentsButton)
+
+    def test_no_button_for_a_model_that_needs_no_adjustment(self, qtbot, tmp_path):
+        from tests.model.test_load_adjustments import full_model
+
+        file = tmp_path / "model.json"
+        file.write_text(json.dumps(full_model()))
+        window = MainWindow(str(file))
+        assert self.button(window) is None
+        # the editor data is added to every model: do not ask to save it
+        window.model_config.reset_change_flag()
+        window.close()
+
+    def test_button_lists_the_adjustments(self, qtbot, tmp_path, monkeypatch):
+        file = tmp_path / "model.json"
+        file.write_text(json.dumps({"nodes": [], "edges": []}))
+        window = MainWindow(str(file))
+        button = self.button(window)
+        assert button is not None
+        assert button.text() == f"Adjusted on opening ({len(button.adjustments)})"
+        assert "Added the empty sections" in button.toolTip()
+        assert "The file has not been changed" in button.toolTip()
+
+        shown = []
+        from PySide6.QtWidgets import QMessageBox
+
+        monkeypatch.setattr(
+            QMessageBox,
+            "information",
+            lambda parent, title, text: shown.append((title, text)),
+        )
+        button.click()
+        assert shown == [("Model adjusted on opening", button.message())]
+        # closing without saving leaves the file as it was
+        text = file.read_text()
+        window.model_config.reset_change_flag()
+        window.close()
+        assert file.read_text() == text
+
+    def test_the_notice_says_the_file_was_changed_after_a_save(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        file = tmp_path / "model.json"
+        file.write_text(json.dumps({"nodes": [], "edges": []}))
+        window = MainWindow(str(file))
+        button = self.button(window)
+        assert button.saved is False
+        window.save_model()
+        assert button.saved is True
+        assert button.text().endswith("saved)")
+        assert "have not" not in button.toolTip()
+        assert "not been changed" not in button.message()
+        assert "written to the file when it was saved" in button.message()
+        window.close()
