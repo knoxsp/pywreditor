@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Callable
 
 import PySide6
 from PySide6.QtCore import QByteArray, QFile, Qt, QTextStream
+from PySide6.QtGui import QCursor
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QFrame,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from pywr_editor.style import Color, Theme, stylesheet_dict_to_str
+from pywr_editor.utils.help_links import build_help_menu
 
 from .action_button import StartScreenActionButton
 from .recent_files_list_widget import RecentFileListWidget
@@ -52,6 +54,12 @@ class StartScreenRightWidget(QFrame):
                 "description": "Open a new model",
                 "qrc_icon": ":toolbar/open",
                 "action": recent_project_widget.browse_files,
+            },
+            {
+                "title": "Documentation",
+                "description": "Open the pywr and editor documentation",
+                "qrc_icon": ":misc/help",
+                "action": self.show_help_menu,
             },
             {
                 "title": "Clear recent projects",
@@ -93,17 +101,26 @@ class StartScreenRightWidget(QFrame):
 
         return stylesheet_dict_to_str(style)
 
+    def show_help_menu(self) -> None:
+        """
+        Shows the menu with the documentation pages, where the mouse is. No model is
+        open, so the pages are in the default order.
+        :return: None
+        """
+        self.help_menu = build_help_menu(self)
+        self.help_menu.popup(QCursor.pos())
+
     def new_empty_model(self) -> None:
         """
         Opens the editor to start a new empty model.
         :return: None
         """
-        from pywr_editor.main_window import MainWindow, ask_new_model_dialect
+        from pywr_editor.main_window import MainWindow, ask_new_model
 
-        dialect = ask_new_model_dialect(self)
-        if dialect is None:
+        choice = ask_new_model(self)
+        if choice is None:
             return
-        MainWindow(new_dialect=dialect)
+        MainWindow(new_dialect=choice[0], template=choice[1])
         self.parent().close()
 
 

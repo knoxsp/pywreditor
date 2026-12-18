@@ -321,6 +321,21 @@ def envelope(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(values.T, index=frame.index, columns=list(ENVELOPE_PERCENTILES))
 
 
+def exceedance_curve(values) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Orders the values of a trace, largest first, and gives the share of the values
+    that reach each one. The share is the Weibull plotting position, rank / (n + 1),
+    as a percentage, so it is never 0 or 100. Missing values are ignored.
+    :param values: The values of the trace.
+    :return: The exceedance probabilities in percent, increasing, and the values,
+    decreasing. Both are empty if there is no value.
+    """
+    data = np.asarray(values, dtype=float)
+    data = np.sort(data[~np.isnan(data)])[::-1]
+    probabilities = 100.0 * np.arange(1, len(data) + 1) / (len(data) + 1)
+    return probabilities, data
+
+
 def trace_statistics(frame: pd.DataFrame) -> pd.DataFrame:
     """
     Returns the minimum, mean and maximum of each trace, used to find the traces of

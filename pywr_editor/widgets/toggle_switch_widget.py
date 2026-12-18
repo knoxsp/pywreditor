@@ -49,6 +49,11 @@ class ToggleSwitchWidget(QCheckBox):
         return stylesheet_dict_to_str(
             {
                 "ToggleSwitchWidget": {
+                    # keyboard focus indicator, 3:1 contrast with the background
+                    ":focus": {
+                        "border": f"1px solid {Color('blue', 500).hex}",
+                        "border-radius": "3px",
+                    },
                     ":disabled": {"color": Theme.overlay(110)},
                     "::indicator": {
                         "background-color": Theme.overlay(15),
