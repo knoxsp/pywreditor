@@ -533,6 +533,7 @@ class PythonCodePanel(QWidget):
         top.addWidget(self.test_button)
 
         self.editor = CodeEdit()
+        self.editor.setAccessibleName("Python code")
         self.editor.setObjectName("python_code")
         self.editor.setMinimumHeight(160)
         # noinspection PyUnresolvedReferences
@@ -540,6 +541,7 @@ class PythonCodePanel(QWidget):
 
         self.problems = QListWidget()
         self.problems.setObjectName("python_problems")
+        self.problems.setAccessibleName("Problems found in the Python code")
         self.problems.setMaximumHeight(90)
         # noinspection PyUnresolvedReferences
         self.problems.itemActivated.connect(self.on_problem_activated)
