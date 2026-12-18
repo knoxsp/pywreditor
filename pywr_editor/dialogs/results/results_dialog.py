@@ -36,13 +36,14 @@ from PySide6.QtWidgets import (
 from pywr_editor.model.results import (
     ENVELOPE_PERCENTILES,
     MAX_INDIVIDUAL_TRACES,
+    SUMMARY_PERIODS,
+    SUMMARY_STATISTICS,
     ResultsRun,
     Trace,
     choose_plot_mode,
     default_ticked,
     envelope,
-    SUMMARY_PERIODS,
-    SUMMARY_STATISTICS,
+    exceedance_curve,
     list_runs,
     summarise_periods,
     trace_statistics,
@@ -262,8 +263,19 @@ class ResultsDialog(QDialog):
         )
         # noinspection PyUnresolvedReferences
         self.mode_combo.currentIndexChanged.connect(self.on_mode_changed)
+        self.kind_combo = QComboBox()
+        self.kind_combo.addItem("Time series", "time")
+        self.kind_combo.addItem("Exceedance curve", "exceedance")
+        self.kind_combo.setToolTip(
+            "Time series: the values against time. Exceedance curve: the ticked "
+            "traces with their values in decreasing order, against the percentage "
+            "of the time steps that reach them"
+        )
+        # noinspection PyUnresolvedReferences
+        self.kind_combo.currentIndexChanged.connect(self.on_kind_changed)
         plot_top = QHBoxLayout()
         plot_top.addWidget(QLabel("Plot"))
+        plot_top.addWidget(self.kind_combo)
         plot_top.addWidget(self.mode_combo)
         plot_top.addWidget(self.plot_message, 1)
         plot_page = QWidget()
@@ -585,6 +597,27 @@ class ResultsDialog(QDialog):
             return getattr(self, "auto_mode", "individual")
         return self.mode_choice
 
+    def plot_kind(self) -> str:
+        """The kind of plot: "time" or "exceedance"."""
+        return self.kind_combo.currentData()
+
+    @Slot()
+    def on_kind_changed(self) -> None:
+        """Swaps the time axis for a plain axis, and the other way round."""
+        exceedance = self.plot_kind() == "exceedance"
+        self.plot.setAxisItems(
+            {"bottom": pg.AxisItem("bottom") if exceedance else pg.DateAxisItem()}
+        )
+        self.plot.setLabel(
+            "bottom", "Exceedance probability (%)" if exceedance else None
+        )
+        # panning or zooming switches the auto range off, and the range of one kind of
+        # plot (seconds, or percentages) hides the lines of the other
+        self.plot.enableAutoRange()
+        # the envelope and the default ticks are for time series
+        self.mode_combo.setEnabled(not exceedance)
+        self.update_plot()
+
     @Slot()
     def on_mode_changed(self) -> None:
         self.mode_choice = self.mode_combo.currentData()
@@ -667,6 +700,32 @@ class ResultsDialog(QDialog):
     def _seconds(index: pd.Index) -> np.ndarray:
         return np.asarray(pd.DatetimeIndex(index).astype("int64") / 1e9)
 
+    def plot_exceedance(self, ticked: list[Trace]) -> None:
+        """Plots the exceedance curve of each ticked trace."""
+        for i, trace in enumerate(ticked):
+            probabilities, values = exceedance_curve(self.frame[trace.label])
+            colour = pg.intColor(i, hues=max(min(len(ticked), 20), 3))
+            # a line needs two points: a single value (for example a summary over one
+            # year) is drawn as a marker, or nothing would be visible
+            symbol = (
+                {"symbol": "o", "symbolSize": 8, "symbolBrush": colour}
+                if len(values) == 1
+                else {}
+            )
+            self.plot.plot(
+                probabilities,
+                values,
+                pen=pg.mkPen(colour, width=2),
+                name=trace.label if len(ticked) <= MAX_INDIVIDUAL_TRACES else None,
+                **symbol,
+            )
+        message = [f"Exceedance curve of {len(ticked)} ticked traces."]
+        if not ticked:
+            message = ["Tick one or more traces to plot their exceedance curves."]
+        if len(ticked) > MAX_INDIVIDUAL_TRACES:
+            message.append(f"Legend hidden: more than {MAX_INDIVIDUAL_TRACES} lines.")
+        self.plot_message.setText(" ".join(message))
+
     def update_plot(self) -> None:
         self.plot.clear()
         self.legend.clear()
@@ -680,6 +739,10 @@ class ResultsDialog(QDialog):
             self.plot_message.setText(
                 "Select one or more recorders on the left to plot them."
             )
+            return
+
+        if self.plot_kind() == "exceedance":
+            self.plot_exceedance(ticked)
             return
 
         mode = self.effective_mode()

@@ -45,7 +45,7 @@ class TestEdges:
     @pytest.mark.parametrize(
         "slot_source, slot_target, expected_slots",
         [
-            ("slot1", None, ["slot1"]),
+            ("slot1", None, ["slot1", None]),
             ("slot1", "slot2", ["slot1", "slot2"]),
             (None, "slot2", [None, "slot2"]),
             (None, None, []),
@@ -171,18 +171,19 @@ class TestEdges:
         "source, target, slot_pos, slot_name, expected_slots",
         [
             # edge with no slots
-            ("Reservoir", "Link22", 1, "S", ["S"]),
+            ("Reservoir", "Link22", 1, "S", ["S", None]),
             ("Reservoir", "Link22", 2, "S", [None, "S"]),
-            ("Reservoir", "Link22", 1, 3, [3]),
+            ("Reservoir", "Link22", 1, 3, [3, None]),
             ("Reservoir", "Link22", 2, 7, [None, 7]),
             ("Reservoir", "Link22", 1, None, []),
             ("Reservoir", "Link22", 2, None, []),
             # edge with slot for source node
-            ("Node w slot", "Node 2", 1, "A", ["A"]),
+            ("Node w slot", "Node 2", 1, "A", ["A", None]),
             ("Node w slot", "Node 2", 2, "C", [0, "C"]),
-            ("Node w slot", "Node 2", 1, 3, [3]),
+            ("Node w slot", "Node 2", 1, 3, [3, None]),
             ("Node w slot", "Node 2", 2, 8, [0, 8]),
             ("Node w slot", "Node 2", 1, None, []),
+            # nothing to change: the old edge is left as it is
             ("Node w slot", "Node 2", 2, None, [0]),
             # edge with slot for target node
             ("Node 3", "Node w slot", 1, "A", ["A", 1]),
@@ -197,7 +198,7 @@ class TestEdges:
             ("Node 1 w slot", "Node 2 w slot", 1, 6, [6, 1]),
             ("Node 1 w slot", "Node 2 w slot", 2, 7, [0, 7]),
             ("Node 1 w slot", "Node 2 w slot", 1, None, [None, 1]),
-            ("Node 1 w slot", "Node 2 w slot", 2, None, [0]),
+            ("Node 1 w slot", "Node 2 w slot", 2, None, [0, None]),
             # empty strings
             ("Node 1 w slot", "Node 2 w slot", 1, " ", [None, 1]),
             ("Node 1 w slot", "Node 2 w slot", 1, "", [None, 1]),
@@ -223,6 +224,7 @@ class TestEdgeRecord:
         "v1_edge, expected",
         [
             (["A", "B"], EdgeRecord("A", "B")),
+            # an edge with three items is read as a source slot
             (["A", "B", "s1"], EdgeRecord("A", "B", source_slot="s1")),
             (["A", "B", "s1", 2], EdgeRecord("A", "B", "s1", 2)),
             (["A", "B", None, "t"], EdgeRecord("A", "B", target_slot="t")),
@@ -234,7 +236,8 @@ class TestEdgeRecord:
         """
         record = EdgeRecord.from_v1(v1_edge)
         assert record == expected
-        assert record.to_v1() == v1_edge
+        # pywr cannot load an edge with three items: both slots are written
+        assert record.to_v1() == (v1_edge if len(v1_edge) != 3 else [*v1_edge, None])
 
     def test_records_and_find_record(self):
         """
@@ -255,3 +258,47 @@ class TestEdgeRecord:
         edges.delete("Reservoir", "Link")
         assert edges.add_record(EdgeRecord("Reservoir", "Link", None, "slot"))
         assert edges.find("Reservoir", "Link")[0] == ["Reservoir", "Link", None, "slot"]
+
+
+class TestEdgesAreLoadableByPywr:
+    """pywr unpacks the items after the node names as the source and target slots."""
+
+    @staticmethod
+    def items(edge: list) -> int:
+        return len(edge)
+
+    def test_a_source_slot_alone_is_written_with_both_slots(self):
+        edges = TestEdges.edges("model_4.json")
+        edges.add("LinkXXX", "Link35", "slot1")
+        edge, _ = edges.find("LinkXXX", "Link35")
+        assert edge == ["LinkXXX", "Link35", "slot1", None]
+
+    def test_setting_only_the_source_slot_writes_four_items(self):
+        edges = TestEdges.edges("model_4.json")
+        edges.add("LinkXXX", "Link35")
+        edges.set_slot("LinkXXX", "Link35", 1, "out")
+        edge, _ = edges.find("LinkXXX", "Link35")
+        assert edge == ["LinkXXX", "Link35", "out", None]
+
+    def test_an_old_three_item_edge_is_rewritten_with_four_items(self):
+        edges = TestEdges.edges("model_4.json")
+        edges.model.json["edges"].append(["LinkXXX", "Link35", "out"])
+        edges.set_slot("LinkXXX", "Link35", 2, "in")
+        edge, _ = edges.find("LinkXXX", "Link35")
+        assert edge == ["LinkXXX", "Link35", "out", "in"]
+
+    def test_removing_the_last_slot_leaves_two_items(self):
+        edges = TestEdges.edges("model_4.json")
+        edges.add("LinkXXX", "Link35", "out")
+        edges.set_slot("LinkXXX", "Link35", 1, None)
+        edge, _ = edges.find("LinkXXX", "Link35")
+        assert edge == ["LinkXXX", "Link35"]
+
+    def test_no_edge_written_by_the_editor_has_three_items(self):
+        edges = TestEdges.edges("model_4.json")
+        for i, (a, b) in enumerate(
+            [(None, "x"), ("x", None), ("x", "y"), (None, None)]
+        ):
+            edges.add("LinkXXX", "Link35", a, b)
+        edges.set_slot("LinkXXX", "Link35", 1, "z")
+        assert all(self.items(e) in (2, 4) for e in edges.get_all())

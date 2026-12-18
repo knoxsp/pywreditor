@@ -40,14 +40,15 @@ class EdgeRecord:
 
     def to_v1(self) -> list:
         """
-        Converts the record to a pywr v1 edge. Slots are only included when set.
+        Converts the record to a pywr v1 edge. Slots are only included when one of
+        them is set, and then both are written (null for the one that is not set):
+        pywr unpacks everything after the node names as the source and target slots,
+        so an edge with three items cannot be loaded.
         :return: The v1 edge.
         """
         edge = [self.source, self.target]
-        if self.target_slot is not None:
+        if self.source_slot is not None or self.target_slot is not None:
             edge += [self.source_slot, self.target_slot]
-        elif self.source_slot is not None:
-            edge.append(self.source_slot)
         return edge
 
 
@@ -169,12 +170,10 @@ class Edges:
         if source_node_name not in all_nodes or target_node_name not in all_nodes:
             return False
 
+        # pywr reads the items after the node names as the source and target slots
+        # and fails when only one is given: both are written when one is set
         edge = [source_node_name, target_node_name]
-        if slot_source is not None and slot_target is None:
-            edge.append(slot_source)
-        elif (slot_source is None and slot_target is not None) or (
-            slot_source is not None and slot_target is not None
-        ):
+        if slot_source is not None or slot_target is not None:
             edge += [slot_source, slot_target]
         self.model.json["edges"].append(edge)
         self.model.has_changed()
@@ -317,47 +316,17 @@ class Edges:
 
         edge, ei = self.find(source_node_name, target_node_name)
         if edge:
-            # no slots are set
-            if len(edge) == 2:
-                if slot_name is None:
-                    # slot already empty
-                    return
-                elif slot_pos == 1:
-                    self.model.json["edges"][ei].append(slot_name)
-                elif slot_pos == 2:
-                    self.model.json["edges"][ei] += [None, slot_name]
-            elif len(edge) == 3:
-                if slot_pos == 1:
-                    if slot_name is None:
-                        self.model.json["edges"][ei] = [
-                            source_node_name,
-                            target_node_name,
-                        ]
-                    else:
-                        self.model.json["edges"][ei][2] = slot_name
-                elif slot_pos == 2:
-                    if slot_name is not None:
-                        self.model.json["edges"][ei].append(slot_name)
-            elif len(edge) == 4:
-                if slot_name is None:
-                    if slot_pos == 1:
-                        if edge[3] is not None:  # last slot is not None
-                            self.model.json["edges"][ei][2] = None
-                        else:
-                            self.model.json["edges"][ei] = [
-                                source_node_name,
-                                target_node_name,
-                            ]
-                    elif slot_pos == 2:
-                        if edge[2] is not None:  # first slot is not None
-                            self.model.json["edges"][ei] = edge[0:3]
-                        else:
-                            self.model.json["edges"][ei] = [
-                                source_node_name,
-                                target_node_name,
-                            ]
-                else:
-                    self.model.json["edges"][ei][1 + slot_pos] = slot_name
+            # the edges of old models can have three items (source slot only)
+            slots = list(edge[2:4]) + [None] * (4 - max(len(edge), 2))
+            if slots[slot_pos - 1] == slot_name:
+                return
+            slots[slot_pos - 1] = slot_name
+            # both slots are written when one is set, because pywr does not load an
+            # edge with three items. Edges without slots have two items
+            new_edge = [source_node_name, target_node_name]
+            if slots[0] is not None or slots[1] is not None:
+                new_edge += slots[:2]
+            self.model.json["edges"][ei] = new_edge
 
             self.model.has_changed()
             return

@@ -226,3 +226,31 @@ class TestResultsDialogSummary:
             assert len(line.getData()[0]) == 1
             assert line.opts["symbol"] == "o"
             assert line.opts["symbolSize"] > 0
+
+    def test_the_exceedance_curve_follows_the_summary(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        steps = len(dialog.raw_frame)
+        assert steps > 1
+        dialog.kind_combo.setCurrentIndex(1)
+        assert dialog.plot_kind() == "exceedance"
+        for line in dialog.plot.listDataItems():
+            assert len(line.getData()[0]) == steps
+        # one value for each period instead of one for each timestep
+        self.pick(dialog.period_combo, "month")
+        assert dialog.plot_kind() == "exceedance"
+        lines = dialog.plot.listDataItems()
+        assert lines
+        for line in lines:
+            assert len(line.getData()[0]) == len(dialog.frame)
+
+    def test_a_single_period_exceedance_curve_has_a_marker(self, qtbot, tmp_path):
+        dialog = self.dialog(qtbot, tmp_path)
+        self.pick(dialog.period_combo, "year")
+        assert len(dialog.frame) == 1
+        dialog.kind_combo.setCurrentIndex(1)
+        lines = dialog.plot.listDataItems()
+        assert lines
+        for line in lines:
+            assert len(line.getData()[0]) == 1
+            assert line.opts["symbol"] == "o"
+            assert line.opts["symbolSize"] > 0

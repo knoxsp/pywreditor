@@ -55,6 +55,7 @@ from pywr_editor.toolbar import (
 )
 from pywr_editor.toolbar.run_controls.timestepper import TimeStepperWidget
 from pywr_editor.tree import ComponentsPanel, ComponentsTree
+from pywr_editor.utils.help_links import build_help_menu
 from pywr_editor.utils import (
     Action,
     Actions,
@@ -97,6 +98,7 @@ class MainWindow(QMainWindow):
         model_file: str | None = None,
         new_dialect: str = "v1",
         network: str | None = None,
+        template: dict | None = None,
     ):
         """
         Initialises the editor.
@@ -105,6 +107,8 @@ class MainWindow(QMainWindow):
         :param new_dialect: The dialect of a new empty model ("v1" or "next").
         :param network: The network of a pywr-next model with several networks to
         show (read-only). If None, the user is asked.
+        :param template: The dictionary a new model starts from, such as an example.
+        Ignore this to start an empty model.
         """
         super().__init__()
         self.logger = Logging().logger(self.__class__.__name__)
@@ -131,7 +135,7 @@ class MainWindow(QMainWindow):
         # load configurations
         self.model_file = model_file
         self.model_config = ModelConfig(
-            model_file, new_dialect=new_dialect, network=network
+            model_file, new_dialect=new_dialect, network=network, template=template
         )
         if (
             network is None
@@ -244,8 +248,15 @@ class MainWindow(QMainWindow):
         self.addToolBar(self.toolbar)
         self.setup_toolbar()
         self.hide_unsupported_actions()
+        if model_file is None and template is not None:
+            # an example is not saved anywhere: enable "Save" and ask whether to save
+            # it when the window is closed
+            self.model_config.has_changed()
         # noinspection PyTypeChecker
         self.run_widget: RunWidget = self.toolbar.findChild(RunWidget)
+
+        # Menu bar
+        self.add_menu_bar()
 
         # Status bar
         self.add_status_bar()
@@ -1034,6 +1045,15 @@ class MainWindow(QMainWindow):
         environments_panel = settings_tab.add_panel("Application -> pywr-next")
         environments_panel.add_button(self.app_actions.get("manage-pywr-next"))
 
+    def add_menu_bar(self) -> None:
+        """
+        Adds the menu bar, with the Help menu. The documentation of the format of the
+        open model is listed first.
+        :return: None
+        """
+        self.help_menu = build_help_menu(self, self.model_config.dialect.key)
+        self.menuBar().addMenu(self.help_menu)
+
     def add_status_bar(self) -> None:
         """
         Adds the status bar
@@ -1314,10 +1334,24 @@ class MainWindow(QMainWindow):
         """
         if kind == "node":
             self.schematic.scene.clearSelection()
-            self.schematic.select_node_by_name(name)
+            self.schematic.select_node_by_name(name, centre=True)
             return
 
         self.open_component_dialog(kind, name)
+
+    def show_local_parameters(self, node_name: str) -> None:
+        """
+        Opens the dialog of the local parameters of a pywr-next node.
+        :param node_name: The node name.
+        :return: None
+        """
+        if self.model_config.dialect.key != "next":
+            return
+        from pywr_editor.dialogs.next_components.components_dialog import (
+            open_local_parameters,
+        )
+
+        open_local_parameters(self.model_config, node_name, self)
 
     FEATURE_ACTIONS = {
         "imports": ["edit-imports"],
@@ -1596,9 +1630,9 @@ class MainWindow(QMainWindow):
         its format.
         :return: None
         """
-        dialect = ask_new_model_dialect()
-        if dialect is not None:
-            MainWindow(new_dialect=dialect)
+        choice = ask_new_model()
+        if choice is not None:
+            MainWindow(new_dialect=choice[0], template=choice[1])
 
     @Slot()
     def convert_model(self) -> None:
@@ -1687,3 +1721,36 @@ def ask_new_model_dialect(parent: QWidget | None = None) -> str | None:
     if not ok or label not in labels:
         return None
     return dialects[labels.index(label)].key
+
+
+EMPTY_MODEL_LABEL = "Empty model"
+
+
+def ask_new_model(parent: QWidget | None = None) -> tuple[str, dict | None] | None:
+    """
+    Asks for the format of a new model and for what it starts from: an empty model or
+    an example network.
+    :param parent: The parent widget.
+    :return: The dialect key and the dictionary the model starts from (None for an
+    empty model), or None if the user cancelled.
+    """
+    from pywr_editor.model.examples import example_model, examples
+
+    dialect = ask_new_model_dialect(parent)
+    if dialect is None:
+        return None
+    available = examples(dialect)
+    if not available:
+        return dialect, None
+    labels = [EMPTY_MODEL_LABEL] + [
+        f"{example.title} - {example.description}" for example in available
+    ]
+    label, ok = QInputDialog.getItem(
+        parent, "New model", "Start from", labels, 0, False
+    )
+    if not ok or label not in labels:
+        return None
+    index = labels.index(label)
+    if index == 0:
+        return dialect, None
+    return dialect, example_model(dialect, available[index - 1].key)
