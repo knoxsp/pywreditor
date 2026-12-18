@@ -134,6 +134,28 @@ class TestSaveFromTheDialog:
         assert "time range" in messages[0]
         assert not (tmp_path / "x.csv").exists()
 
+    def test_the_exceedance_view_saves_the_whole_traces(
+        self, qtbot, tmp_path, monkeypatch
+    ):
+        # the x axis of the exceedance curve is a probability, not a date, so its
+        # range must not be used to select rows
+        dialog = self.dialog(qtbot, tmp_path)
+        ticked = [t.label for t in dialog.ticked_traces()]
+        dialog.kind_combo.setCurrentIndex(1)
+        assert dialog.plot_kind() == "exceedance"
+        dialog.plot.setXRange(0, 100, padding=0)
+        target = tmp_path / "x.csv"
+        self.choose(monkeypatch, target)
+        messages = []
+        monkeypatch.setattr(
+            QMessageBox, "information", lambda *a, **k: messages.append(a[2])
+        )
+        dialog.on_save_data()
+        assert messages == []
+        saved = pd.read_csv(target, index_col="date")
+        assert len(saved) == len(dialog.frame)
+        assert list(saved.columns) == ticked
+
     def test_the_image_is_the_plot_on_screen(self, qtbot, tmp_path, monkeypatch):
         dialog = self.dialog(qtbot, tmp_path)
         target = tmp_path / "plot.png"

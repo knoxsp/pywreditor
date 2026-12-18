@@ -658,10 +658,16 @@ class ResultsDialog(QDialog):
         return str(self.output_dir / f"{run}.{extension}")
 
     def plotted_data(self) -> pd.DataFrame:
-        """The ticked traces over the time range shown in the plot."""
+        """
+        The ticked traces over the time range shown in the plot. The exceedance curve
+        has probabilities on the x axis, so its range says nothing about the dates:
+        the whole traces are returned.
+        """
         ticked = [t.label for t in self.ticked_traces()]
         if self.frame.empty or not ticked:
             return pd.DataFrame()
+        if self.plot_kind() == "exceedance":
+            return self.frame[ticked]
         if self.plot.getViewBox().autoRangeEnabled()[0]:
             # the whole time range is shown. The view range is only updated when the
             # plot is next drawn, so do not rely on it
